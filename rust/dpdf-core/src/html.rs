@@ -24,19 +24,19 @@ pub fn escape(s: &str) -> String {
 }
 
 const STYLE: &str = r#"
-body{font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;background:#f4f4f4;color:#161616}
+body{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:20px;margin:0;background:#f4f4f4;color:#161616}
 header{background:#161616;color:#fff;padding:16px 24px}
-header h1{margin:0;font-size:20px;font-weight:600}header p{margin:4px 0 0;color:#c6c6c6;font-size:13px}
+header h1{margin:0;font-size:25px;font-weight:600}header p{margin:4px 0 0;color:#c6c6c6;font-size:16px}
 main{padding:16px 24px;max-width:1200px;margin:0 auto}
 section.doc{background:#fff;margin:16px 0;padding:16px 20px;border-left:4px solid #0f62fe}
-h2{margin:0 0 8px;font-size:18px}h3{margin:16px 0 6px;font-size:15px}
-table{border-collapse:collapse;font-size:12px;margin:6px 0;display:block;max-width:100%;overflow-x:auto}
+h2{margin:0 0 8px;font-size:22.5px}h3{margin:16px 0 6px;font-size:19px}
+table{border-collapse:collapse;font-size:15px;margin:6px 0;display:block;max-width:100%;overflow-x:auto}
 th,td{border:1px solid #c6c6c6;padding:3px 8px;text-align:left;vertical-align:top}
 th{background:#e0e0e0}td.n{text-align:right;font-variant-numeric:tabular-nums}
-.note{font-size:12px;color:#525252}.err{color:#a2191f;font-weight:600}
-.badge{display:inline-block;background:#d0e2ff;color:#001d6c;padding:1px 8px;border-radius:10px;font-size:11px}
+.note{font-size:15px;color:#525252}.err{color:#a2191f;font-weight:600}
+.badge{display:inline-block;background:#d0e2ff;color:#001d6c;padding:1px 8px;border-radius:10px;font-size:14px}
 .page{border-top:1px solid #e0e0e0;margin-top:16px;padding-top:8px}
-.controls label{margin-right:14px;font-size:12px}.controls{margin:6px 0}
+.controls label{margin-right:14px;font-size:15px}.controls{margin:6px 0}
 .stage{position:relative;display:block;max-width:100%;box-sizing:border-box;border:1px solid #8d8d8d;background:#fff;line-height:0}
 .stage img,.stage svg{display:block}.stage img{max-width:100%;height:auto}.stage svg{position:absolute;left:0;top:0;width:100%;height:100%}
 .words rect{fill:rgba(15,98,254,.12);stroke:#0f62fe;stroke-width:.4}
@@ -47,7 +47,7 @@ th{background:#e0e0e0}td.n{text-align:right;font-variant-numeric:tabular-nums}
 .toggle-words:not(:checked)~.stage .words,.toggle-lines:not(:checked)~.stage .lines,
 .toggle-shapes:not(:checked)~.stage .shapes,.toggle-images:not(:checked)~.stage .images,
 .toggle-tables:not(:checked)~.stage .tables{display:none}
-pre{background:#f4f4f4;padding:8px;overflow:auto;font-size:12px;max-height:240px}
+pre{background:#f4f4f4;padding:8px;overflow:auto;font-size:15px;max-height:240px}
 "#;
 
 fn rect(o: &mut String, b: &BBox) {

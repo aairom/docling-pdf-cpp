@@ -46,7 +46,17 @@ while [ $# -gt 0 ]; do
 done
 
 # Configuration: environment first, then .env, then the documented defaults.
-if [ -f .env ]; then set -a; . ./.env; set +a; fi
+# Load .env, but a variable that is already set in the environment wins over the file.
+load_env() {
+  local v kv
+  local keep=()
+  for v in "$@"; do
+    if [ -n "${!v+x}" ]; then keep+=("$v=${!v}"); fi
+  done
+  if [ -f .env ]; then set -a; . ./.env; set +a; fi
+  for kv in ${keep[@]+"${keep[@]}"}; do export "${kv%%=*}=${kv#*=}"; done
+}
+load_env DOCLING_PDF_PREFIX DOCLING_PDF_ZIP DOCLING_PDF_SRC_DIR DOCLING_PDF_BUILD_DIR BUILD_JOBS
 abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$ROOT" "$1" ;; esac; }
 PREFIX="$(abs "${DOCLING_PDF_PREFIX:-.local}")"
 ZIP="$(abs "${DOCLING_PDF_ZIP:-_source/docling-pdf-main.zip}")"

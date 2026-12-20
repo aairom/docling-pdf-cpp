@@ -47,7 +47,17 @@ while [ $# -gt 0 ]; do
 done
 
 # Configuration: environment first, then .env, then the documented defaults.
-if [ -f .env ]; then set -a; . ./.env; set +a; fi
+# Load .env, but a variable that is already set in the environment wins over the file.
+load_env() {
+  local v kv
+  local keep=()
+  for v in "$@"; do
+    if [ -n "${!v+x}" ]; then keep+=("$v=${!v}"); fi
+  done
+  if [ -f .env ]; then set -a; . ./.env; set +a; fi
+  for kv in ${keep[@]+"${keep[@]}"}; do export "${kv%%=*}=${kv#*=}"; done
+}
+load_env DOCLING_PDF_PREFIX DOCLING_PDF_LIB_DIR DPDF_THREADS
 abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$ROOT" "$1" ;; esac; }
 PREFIX="$(abs "${DOCLING_PDF_PREFIX:-.local}")"
 export DOCLING_PDF_LIB_DIR="${DOCLING_PDF_LIB_DIR:-$PREFIX/lib}"
@@ -80,5 +90,8 @@ if [ "$RUN_RUST" -eq 1 ]; then
   [ "$RUN_CPP" -eq 1 ] && [ "$DRY_RUN" -eq 0 ] && sleep 1
   run cargo run --quiet --manifest-path rust/Cargo.toml -p dpdf-demo -- demo --input "$(abs "$INPUT")" --out "$(abs "$OUT")"
 fi
+
+# Refresh the landing page of the local viewer (scripts/start.sh) for the folder that was written.
+if [ "$DRY_RUN" -eq 0 ]; then run "$ROOT/scripts/make_index.sh" "$OUT"; else run scripts/make_index.sh "$OUT"; fi
 
 say "done: results are in $OUT"

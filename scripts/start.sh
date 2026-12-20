@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Serve output/ (the HTML reports written by the demos) on a local port, detached, and print the URL.
 # Configuration comes from .env (see .env.example): APP_HOST, APP_PORT and the optional APP_START_CMD.
-# Without APP_START_CMD the folder is served by python3 -m http.server (bound to APP_HOST only).
+# Without APP_START_CMD the folder is served by python3 -m http.server (bound to APP_HOST only); "/" opens
+# output/index.html, written by scripts/make_index.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -16,6 +17,8 @@ if [ -f .env ]; then set -a; . ./.env; set +a; fi
 APP_HOST="${APP_HOST:-127.0.0.1}"
 APP_PORT="${APP_PORT:-8765}"
 mkdir -p "$ROOT/output"
+# The landing page of the viewer: lists every report of output/. Rebuilt on each start, so "/" is never a file listing.
+"$ROOT/scripts/make_index.sh" "$ROOT/output" >/dev/null
 APP_START_CMD="${APP_START_CMD:-python3 -m http.server $APP_PORT --bind $APP_HOST --directory $ROOT/output}"
 if [ "$APP_PORT" = "5000" ] && [ "$(uname -s)" = "Darwin" ]; then
   echo "ERROR: port 5000 is reserved for AirDrop on macOS; choose another APP_PORT" >&2; exit 1

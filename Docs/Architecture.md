@@ -24,6 +24,12 @@ flowchart TD
     end
     subgraph Output
         O[output/ YYYYmmdd_HHMMSS_name<br/>JSON, CSV, PNG, HTML report]
+        IDX[output/index.html<br/>landing page]
+    end
+    subgraph Viewer
+        MI[scripts/make_index.sh]
+        SRV[scripts/start.sh<br/>python3 -m http.server]
+        BR[Browser: run list + report pane]
     end
     I --> CA
     I --> RA
@@ -34,6 +40,9 @@ flowchart TD
     CA --> CC --> O
     RA --> RC --> O
     P{{parity.rs}} -. compares .-> O
+    O --> MI --> IDX
+    IDX --> SRV --> BR
+    O --> SRV
 ```
 
 ## Data flow of one PDF
@@ -78,6 +87,7 @@ the output labels it `"source":"demo-postprocessing"` (see [PostProcessing.md](P
 | Raw PDF writer | `src/pdfwriter.cpp`, `src/fixture_content.cpp` | `pdfwriter.rs`, `fixture.rs` | Writes the ruled-table fixture (the library has no line drawing) |
 | Fixtures | `generate_fixtures` in `app.cpp` | `dpdf-demo/src/fixtures.rs` | Text document, ruled table, edited document |
 | CLI | `src/app.cpp`, `src/main.cpp` | `dpdf-demo/src/cli.rs`, `main.rs` | Commands, options and exit codes |
+| Viewer landing page | `scripts/make_index.sh` (shared) | `scripts/make_index.sh` (shared) | Builds `output/index.html` from the reports found in `output/`; served by `scripts/start.sh` |
 
 ## Design decisions
 
@@ -86,7 +96,9 @@ the output labels it `"source":"demo-postprocessing"` (see [PostProcessing.md](P
 - **Library-independent core.** Code that does not call docling-pdf (post-processing, formats, HTML, fixtures)
   lives in `dpdf_core` (C++) and `dpdf-core` (Rust), so it is unit tested without the library.
 - **No external crates, no `unsafe` in our Rust code.** Only the docling-pdf crates from the zip are used.
-- **No UI framework.** The HTML report is a file; `scripts/start.sh` only serves `output/` on a local port.
+- **No UI framework, no scripts in the pages.** The report and the landing page are static HTML with inline CSS.
+  The landing page is a run list plus an `<iframe>` viewer (sandboxed, with a Content-Security-Policy), so "/" is a
+  real page and not a directory listing. `scripts/start.sh` only serves `output/` on a local port.
 - **UTC timestamps.** The Rust standard library has no local time zone, so both demos name files in UTC.
 - **Only real capabilities.** docling-pdf has no layout analysis, table detection or OCR. The demo says so, and
   labels its own post-processing.
@@ -95,7 +107,7 @@ the output labels it `"source":"demo-postprocessing"` (see [PostProcessing.md](P
 
 | Layer | Where | Run by |
 |---|---|---|
-| Shell tests of the scripts | `tests/shell/` | `tests/run_tests.sh` |
+| Shell tests of the scripts and of the landing page | `tests/shell/` | `tests/run_tests.sh` |
 | C++ core and library tests | `cpp/tests/` | `ctest` |
 | Rust unit and integration tests | `rust/*/src`, `rust/dpdf-demo/tests/library.rs` | `cargo test --workspace` |
 | C++ and Rust parity | `rust/dpdf-demo/tests/parity.rs` | `cargo test --workspace` (needs `cpp/build/dpdf-demo`) |

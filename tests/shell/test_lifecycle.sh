@@ -55,6 +55,16 @@ echo "$OUT" | grep -q '^removed:'; [ $? -ne 0 ]; check "cleanup --dry-run remove
 # the installed library is never part of the cleanup
 echo "$OUT" | grep -q '/\.local'; [ $? -ne 0 ]; check "cleanup keeps the installed library (.local)" $?
 
+# .env.example is sourced by the scripts, so it must load without running anything (a value with spaces needs quotes).
+# The sandbox of some tools cannot read it: skip then, instead of failing.
+if [ -r "$ROOT/.env.example" ] && head -c1 "$ROOT/.env.example" >/dev/null 2>&1; then
+  OUT="$(bash -c 'set -eu; set -a; . "$1"; set +a' _ "$ROOT/.env.example" 2>&1)"; RC=$?
+  check ".env.example can be sourced without errors" "$RC"
+  echo "$OUT" | grep -q 'command not found'; [ $? -ne 0 ]; check ".env.example has no unquoted command-like values" $?
+else
+  echo "  skip - .env.example is not readable here"
+fi
+
 # stop.sh without a running server is a no-op
 OUT="$("$ROOT/scripts/stop.sh" 2>&1)"; RC=$?
 check "stop.sh exits 0 when nothing runs" "$RC"

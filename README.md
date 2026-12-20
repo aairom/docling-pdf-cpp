@@ -22,6 +22,9 @@ Each run also writes a self-contained **HTML report**: inline CSS, the page imag
 the word, line, shape, image and table boxes, and CSS-only toggles. It has no scripts and no external requests, and it
 escapes all text from the PDF.
 
+The local viewer (`scripts/start.sh`) opens a static landing page, `output/index.html`: a list of all runs and a
+pane that shows the selected report. See the viewer section of [Docs/Quickstart.md](Docs/Quickstart.md).
+
 ## Architecture
 
 ```mermaid
@@ -62,7 +65,7 @@ sequenceDiagram
 ```bash
 scripts/build_lib.sh        # once: builds docling-pdf into .local/ (needs cmake, git, unzip, network)
 scripts/run_demos.sh        # C++ and Rust demo on input/ (fixtures when input/ has no PDF)
-scripts/start.sh            # optional: serve output/ on APP_HOST:APP_PORT and print the URL
+scripts/start.sh            # optional: viewer for output/ on APP_HOST:APP_PORT (landing page + reports)
 bash tests/run_tests.sh     # all tests
 ```
 
@@ -74,7 +77,7 @@ Full steps, the commands and the output files are in [Docs/Quickstart.md](Docs/Q
 |---|---|
 | `cpp/` | C++20 demo: `include/dpdf`, `src`, `tests`, `CMakeLists.txt` |
 | `rust/` | Cargo workspace: `dpdf-core` (library-independent code) and `dpdf-demo` (docling-pdf and the CLI) |
-| `scripts/` | `build_lib.sh`, `run_demos.sh`, `start.sh`, `stop.sh`, `cleanup.sh` |
+| `scripts/` | `build_lib.sh`, `run_demos.sh`, `make_index.sh`, `start.sh`, `stop.sh`, `cleanup.sh` |
 | `tests/` | `run_tests.sh` (the single test entry point) and the shell tests |
 | `Docs/` | [Quickstart](Docs/Quickstart.md), [Architecture](Docs/Architecture.md), [JsonSchema](Docs/JsonSchema.md), [PostProcessing](Docs/PostProcessing.md) |
 | `input/`, `output/` | PDFs to read, and the timestamped results (their content is not committed) |

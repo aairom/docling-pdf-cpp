@@ -64,15 +64,28 @@ The exact fields are in [JsonSchema.md](JsonSchema.md).
 Open `output/<ts>_report.html` in a browser. It works from the file, offline: the page images are embedded and
 there are no scripts. Check boxes switch the box overlays (words, lines, shapes, images, detected tables) on each page.
 
-To serve `output/` on a local port instead:
+### The local viewer
 
 ```bash
 scripts/start.sh      # prints "URL: http://127.0.0.1:8765" and runs in the background
 scripts/stop.sh       # stops it
 ```
 
-`start.sh` runs `python3 -m http.server` bound to `APP_HOST`, unless `APP_START_CMD` is set. It needs `python3`
-only for this optional step.
+Open the URL. `/` shows `output/index.html`, a landing page with two parts:
+
+| Part | What you can do |
+|---|---|
+| Run list (left) | See every report of `output/`, newest first, labelled "C++ demo" or "Rust demo". Click one to open it in the viewer. "new tab" opens it alone. "N files of this run" lists the JSON, CSV, PNG and PDF files of that run; a click opens the file. |
+| Viewer (right) | Shows the selected report. The newest report opens first. In a report you switch the word, line, shape, image and table boxes on every page, and read the text, reading order, shapes, images, words and detected tables. |
+
+The page is static: no scripts and no external requests (a Content-Security-Policy enforces this), and file names
+are escaped. It is written by `scripts/make_index.sh`, which `run_demos.sh` and `start.sh` call, so it is always
+current. Run `scripts/make_index.sh [folder]` yourself after a manual `dpdf-demo demo`. With no report yet, the page
+says so and shows how to create one. `index.html` is a navigation page, so each call rewrites it. Reports and data
+files are never overwritten.
+
+`start.sh` runs `python3 -m http.server` bound to `APP_HOST`, unless `APP_START_CMD` is set (quote the whole value in
+`.env`). It needs `python3` only for this optional step.
 
 ## 5. Use the commands directly
 
