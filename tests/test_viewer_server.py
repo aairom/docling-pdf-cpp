@@ -200,6 +200,14 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(b"landing page" in body or b"index of" in body, body)  # an upload may have rebuilt it
         self.assertNotIn(b"Directory listing", body)
         self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+        # no-referrer would make browsers post the upload form with "Origin: null", which is refused
+        self.assertEqual(response.getheader("Referrer-Policy"), "same-origin")
+
+    def test_origin_null_is_refused_but_the_real_origin_is_accepted(self) -> None:
+        status, _, _ = self.upload("a.pdf", PDF, Origin="null")
+        self.assertEqual(status, 403)
+        status, _, _ = self.upload("a.pdf", PDF, Origin=f"http://127.0.0.1:{self.cfg.port}")
+        self.assertNotEqual(status, 403)
 
     def test_files_of_output_are_served(self) -> None:
         status, body, _ = self.request("GET", "/20260101_000000_report.html")

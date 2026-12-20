@@ -22,8 +22,12 @@ Each run also writes a self-contained **HTML report**: inline CSS, the page imag
 the word, line, shape, image and table boxes, and CSS-only toggles. It has no scripts and no external requests, and it
 escapes all text from the PDF.
 
-The local viewer (`scripts/start.sh`) opens a static landing page, `output/index.html`: a list of all runs and a
-pane that shows the selected report. See the viewer section of [Docs/Quickstart.md](Docs/Quickstart.md).
+The local viewer (`scripts/start.sh`) opens a landing page, `output/index.html`: an **upload form** for PDFs, a list of
+all runs, and a pane that shows the selected report. An uploaded PDF is validated (type, size, `%PDF-` content),
+stored in `input/uploads/` (private file mode, never overwritten), analysed with the same demo command as any other
+input, and its report opens in the pane. The server is `scripts/viewer_server.py`, Python standard library only. It
+listens on `127.0.0.1` by default and has no login, so keep it on a local address. See the viewer section of
+[Docs/Quickstart.md](Docs/Quickstart.md).
 
 ## Architecture
 
@@ -65,7 +69,7 @@ sequenceDiagram
 ```bash
 scripts/build_lib.sh        # once: builds docling-pdf into .local/ (needs cmake, git, unzip, network)
 scripts/run_demos.sh        # C++ and Rust demo on input/ (fixtures when input/ has no PDF)
-scripts/start.sh            # optional: viewer for output/ on APP_HOST:APP_PORT (landing page + reports)
+scripts/start.sh            # optional: viewer on APP_HOST:APP_PORT (PDF upload, run list, reports)
 bash tests/run_tests.sh     # all tests
 ```
 
@@ -77,15 +81,16 @@ Full steps, the commands and the output files are in [Docs/Quickstart.md](Docs/Q
 |---|---|
 | `cpp/` | C++20 demo: `include/dpdf`, `src`, `tests`, `CMakeLists.txt` |
 | `rust/` | Cargo workspace: `dpdf-core` (library-independent code) and `dpdf-demo` (docling-pdf and the CLI) |
-| `scripts/` | `build_lib.sh`, `run_demos.sh`, `make_index.sh`, `start.sh`, `stop.sh`, `cleanup.sh` |
-| `tests/` | `run_tests.sh` (the single test entry point) and the shell tests |
+| `scripts/` | `build_lib.sh`, `run_demos.sh`, `make_index.sh`, `viewer_server.py`, `start.sh`, `stop.sh`, `cleanup.sh` |
+| `tests/` | `run_tests.sh` (the single test entry point), the shell tests and the Python tests of the viewer server |
 | `Docs/` | [Quickstart](Docs/Quickstart.md), [Architecture](Docs/Architecture.md), [JsonSchema](Docs/JsonSchema.md), [PostProcessing](Docs/PostProcessing.md) |
-| `input/`, `output/` | PDFs to read, and the timestamped results (their content is not committed) |
+| `input/`, `output/` | PDFs to read (uploads go to `input/uploads/`), and the timestamped results (their content is not committed) |
 
 ## Configuration
 
-Settings come from `.env`; `.env.example` lists every variable. Nothing is hard-coded, and port 5000 is never used
-(it belongs to AirDrop on macOS).
+Settings come from `.env`; `.env.example` lists every variable (`APP_HOST`, `APP_PORT`, `VIEWER_MAX_UPLOAD_MB`,
+`VIEWER_TIMEOUT_S`, `VIEWER_DEMO_BIN`, ...). Nothing is hard-coded, and port 5000 is never used (it belongs to
+AirDrop on macOS).
 
 ## License
 

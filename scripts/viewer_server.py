@@ -241,7 +241,9 @@ def make_handler(cfg: Config) -> type[SimpleHTTPRequestHandler]:
         def end_headers(self) -> None:
             """Every response, static files included, gets the same hardening headers."""
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
+            # same-origin, not no-referrer: with no-referrer browsers post forms with "Origin: null", which the
+            # same-origin check must (and does) refuse.
+            self.send_header("Referrer-Policy", "same-origin")
             self.send_header("Cache-Control", "no-store")
             super().end_headers()
 

@@ -34,7 +34,7 @@ primitives (cells, shape lines, images, renders) and adds a clearly labelled **d
 | D5 | Tests | C++ uses a small header-only assert harness with CTest, so there is no extra download. Rust uses `cargo test` with no external crates, and holds the C++/Rust parity test (it runs both binaries and skips with a message if the C++ binary is missing). `tests/run_tests.sh` is the single entry point the `test-gate` skill detects first. No Python code means no `.venv`. |
 | D6 | PNG output | A minimal dependency-free PNG encoder (stored deflate blocks, CRC32, Adler32) in each language, tested by round-trip. The HTML report embeds the PNG as base64 (small encoder in each language). The library's own `app/cli/png.h` in the zip is a reference. |
 | D7 | License | MIT, matching docling-pdf. It is documented in `README.md` and `LICENSE`. |
-| D8 | Viewing | The report is a file, so opening `output/<timestamp>_report.html` is enough. `scripts/start.sh` optionally serves `output/` on a local port (never 5000) with `python3 -m http.server` for convenience. `stop.sh` and `cleanup.sh` complete the lifecycle scripts. |
+| D8 | Viewing | The report is a file, so opening `output/<timestamp>_report.html` is enough. `scripts/start.sh` optionally serves `output/` on a local port (never 5000) with `scripts/viewer_server.py` (Python standard library; serves `output/` and accepts validated PDF uploads into `input/uploads/`, which run through the same `dpdf-demo demo` command). `stop.sh` and `cleanup.sh` complete the lifecycle scripts. |
 
 ### Target layout (per `project-structure.md`)
 

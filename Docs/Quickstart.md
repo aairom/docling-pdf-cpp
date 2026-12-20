@@ -71,21 +71,50 @@ scripts/start.sh      # prints "URL: http://127.0.0.1:8765" and runs in the back
 scripts/stop.sh       # stops it
 ```
 
-Open the URL. `/` shows `output/index.html`, a landing page with two parts:
+Open the URL. `/` shows `output/index.html`, a landing page with three parts:
 
 | Part | What you can do |
 |---|---|
+| Upload form (top left) | Choose a PDF and press "Upload and analyse". The report of the upload opens in the viewer. |
 | Run list (left) | See every report of `output/`, newest first, labelled "C++ demo" or "Rust demo". Click one to open it in the viewer. "new tab" opens it alone. "N files of this run" lists the JSON, CSV, PNG and PDF files of that run; a click opens the file. |
-| Viewer (right) | Shows the selected report. The newest report opens first. In a report you switch the word, line, shape, image and table boxes on every page, and read the text, reading order, shapes, images, words and detected tables. |
+| Viewer (right) | Shows the selected report or the upload result. The newest report opens first. In a report you switch the word, line, shape, image and table boxes on every page, and read the text, reading order, shapes, images, words and detected tables. |
 
-The page is static: no scripts and no external requests (a Content-Security-Policy enforces this), and file names
-are escaped. It is written by `scripts/make_index.sh`, which `run_demos.sh` and `start.sh` call, so it is always
-current. Run `scripts/make_index.sh [folder]` yourself after a manual `dpdf-demo demo`. With no report yet, the page
-says so and shows how to create one. `index.html` is a navigation page, so each call rewrites it. Reports and data
-files are never overwritten.
+The page is static HTML with inline CSS and no framework. It has no external requests, and a Content-Security-Policy
+enforces this. The one exception is a small inline script that only gives live feedback for the upload form (file
+type and size check, "Uploading..." message). The policy allows exactly that script by its SHA-256 hash, and the form
+works without it. File names are escaped. The page is written by `scripts/make_index.sh`, which `run_demos.sh`,
+`start.sh` and every upload call, so it is always current. Run `scripts/make_index.sh [folder]` yourself after a
+manual `dpdf-demo demo`. With no report yet, the page says so and shows how to create one. `index.html` is a
+navigation page, so each call rewrites it. Reports and data files are never overwritten.
 
-`start.sh` runs `python3 -m http.server` bound to `APP_HOST`, unless `APP_START_CMD` is set (quote the whole value in
-`.env`). It needs `python3` only for this optional step.
+After an upload, the new run is in `output/` at once. The run list on the left is static, so press "Refresh the run
+list" in the result to see it there.
+
+#### Upload a PDF
+
+`start.sh` runs `python3 scripts/viewer_server.py` (Python standard library only, no `pip` or `uv` install needed). It
+serves `output/` and accepts `POST /upload`:
+
+1. The Host and Origin headers must be this server (blocks DNS rebinding and cross-site posts), else 403.
+2. `Content-Length` must exist (411) and stay within `VIEWER_MAX_UPLOAD_MB` (413).
+3. The file name is reduced to `A-Z a-z 0-9 . _ -` and must end in `.pdf` (415). The content must start with `%PDF-`
+   (400). Only the content decides, never the name or the browser's content type.
+4. The file is stored as `input/uploads/<UTC timestamp>_<name>.pdf` (folder mode 0700, file mode 0600, never
+   overwritten). The next `scripts/run_demos.sh` reads it too, because `input/` is read recursively.
+5. `dpdf-demo demo <file> --out output` analyses it (one at a time, with the `VIEWER_TIMEOUT_S` limit), then the
+   landing page is rebuilt. A broken, password-protected or too slow PDF gives 422 and a readable message.
+
+The analysis uses `VIEWER_DEMO_BIN`, else `cpp/build/dpdf-demo`, else `rust/target/debug/dpdf-demo`. When none
+exists, the upload is stored and the page says it was not processed. Uploads are never served back and never
+deleted by `cleanup.sh`: they are your data. Settings (all optional, see `.env.example`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APP_HOST`, `APP_PORT` | `127.0.0.1`, `8765` | Where the viewer listens. Keep the host local: there is no login. Never use 5000 on macOS. |
+| `VIEWER_MAX_UPLOAD_MB` | `50` | Largest accepted PDF |
+| `VIEWER_TIMEOUT_S` | `300` | Time limit of one analysis |
+| `VIEWER_DEMO_BIN` | (auto) | Path of the `dpdf-demo` to use |
+| `APP_START_CMD` | (viewer server) | Replace the server, for example with `python3 -m http.server` (no upload then). Quote the value. |
 
 ## 5. Use the commands directly
 
@@ -117,8 +146,10 @@ post-processing with clear limits, described in [PostProcessing.md](PostProcessi
 ## 6. Test
 
 ```bash
-bash tests/run_tests.sh      # shell tests, C++ (ctest), Rust (fmt, clippy -D warnings, tests, parity)
+bash tests/run_tests.sh      # shell tests, Python tests, C++ (ctest), Rust (fmt, clippy -D warnings, tests, parity)
 ```
+
+The Python tests (`tests/test_viewer_server.py`) start a real server on a free port with a fake analysis binary.
 
 It exits 0 when everything passes. The C++ and Rust demos are compared by `rust/dpdf-demo/tests/parity.rs`, which
 needs the C++ binary (`cpp/build/dpdf-demo`) and skips with a message when it is missing.
