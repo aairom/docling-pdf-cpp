@@ -685,7 +685,7 @@ and <code>run_tests.sh</code> load <code>.env</code> (git-ignored) and <code>.en
 <tr><td>Python, live server</td><td><code>ServerTests</code> (a real server on a free port, in a temporary project root, with a fake demo binary)</td><td>13</td><td>Landing page, Origin null, files, traversal, Host, full upload, wrong type, size, Content-Length, cross-site, 404, failures, missing binary</td></tr>
 <tr><td>Shell</td><td><code>tests/shell/test_make_index.sh</code></td><td>37 checks</td><td>Empty state, order, labels, escaping, form, CSP, hash match, atomic write, unwritable folder</td></tr>
 <tr><td>C++</td><td><code>ctest</code></td><td>2 of 2</td><td>Demo logic</td></tr>
-<tr><td>Rust</td><td><code>cargo test</code>, <code>fmt</code>, <code>clippy -D warnings</code></td><td>51 + 16 + 4</td><td>Core, demo, parity</td></tr>
+<tr><td>Rust</td><td><code>cargo test</code>, <code>fmt</code>, <code>clippy -D warnings</code></td><td>51 + 6 + 16 + 4</td><td>Core unit tests, demo unit tests, integration tests, parity</td></tr>
 </table>
 <p>The live-server tests start <code>ThreadingHTTPServer</code> on a free port with a temporary project root, so they never touch the
 real <code>input/</code> or <code>output/</code>. The fake binary is a small shell script that writes a report; it exits 3 for a name containing <code>password</code>, exits 1 for <code>broken</code>, and sleeps past the timeout for <code>slow</code>.</p>

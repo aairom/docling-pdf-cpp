@@ -475,7 +475,7 @@ said <i>working tree clean</i>. Both are true: they describe different repositor
 <h2>9. What was checked</h2>
 <table>
 <tr><th>Check</th><th>Result</th></tr>
-<tr><td>Full test gate <code>bash tests/run_tests.sh</code></td><td class="ok">Exit code 0. Python 24 tests, C++ 2 of 2 suites, Rust 51 + 16 + 4 tests, plus the shell tests, <code>cargo fmt</code> and <code>clippy -D warnings</code></td></tr>
+<tr><td>Full test gate <code>bash tests/run_tests.sh</code></td><td class="ok">Exit code 0. Python 24 tests, C++ 2 of 2 suites, Rust 51 + 6 + 16 + 4 tests, plus the shell tests, <code>cargo fmt</code> and <code>clippy -D warnings</code></td></tr>
 <tr><td>Real browser upload (Chrome)</td><td class="ok">Uploaded <code>2206.01062.pdf</code>. Stored at mode <code>-rw-------</code> in a <code>drwx------</code> folder. Report of 9 pages opened in the pane. The run list showed it after a reload.</td></tr>
 <tr><td>Bug found by that test</td><td>The first upload was refused with 403. Cause: <code>Referrer-Policy: no-referrer</code> made the browser send <code>Origin: null</code>, which the server rightly refuses. Fixed (<code>same-origin</code>) and covered by a test.</td></tr>
 <tr><td>Secrets scan and <code>.gitignore</code> check</td><td class="ok">Passed (run on a copy of the project's own files, without third-party folders)</td></tr>
