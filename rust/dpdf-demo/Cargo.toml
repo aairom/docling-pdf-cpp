@@ -1,0 +1,21 @@
+[package]
+name = "dpdf-demo"
+description = "docling-pdf demo in Rust: extraction, export, editing, fixtures and the CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+name = "dpdf_demo"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dpdf-demo"
+path = "src/main.rs"
+
+[dependencies]
+dpdf-core = { path = "../dpdf-core" }
+docling-pdf = { path = "../../_source/docling-pdf-main/rust/docling-pdf" }

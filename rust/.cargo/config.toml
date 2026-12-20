@@ -1,0 +1,4 @@
+# Where the docling-pdf-sys build script finds libdocling_pdf when DOCLING_PDF_LIB_DIR is not set in the
+# environment (scripts/build_lib.sh installs it into ../.local/lib). An exported variable always wins.
+[env]
+DOCLING_PDF_LIB_DIR = { value = "../.local/lib", relative = true }
