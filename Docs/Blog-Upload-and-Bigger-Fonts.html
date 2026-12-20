@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="How a Python-standard-library server, a hash-pinned landing page and a 1.25x font change turned the docling-pdf command-line demo into a click-and-see tool.">
+<meta name="author" content="docling-pdf demo">
+<title>Drop a PDF, Get a Report: Adding Secure Uploads and Bigger Text to a Local docling-pdf Viewer</title>
+<style>
+:root{color-scheme:light dark;--fg:#161616;--bg:#f4f4f4;--card:#fff;--muted:#525252;--line:#c6c6c6;--accent:#0f62fe;--code:#e8e8e8}
+@media (prefers-color-scheme:dark){:root{--fg:#f4f4f4;--bg:#161616;--card:#262626;--muted:#c6c6c6;--line:#525252;--accent:#78a9ff;--code:#393939}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:1.125rem;line-height:1.65}
+main{max-width:52rem;margin:0 auto;padding:1.5rem 1rem 3rem}
+article{background:var(--card);padding:1.5rem clamp(1rem,4vw,2.5rem);border-left:4px solid var(--accent)}
+h1,h2,h3{line-height:1.25}
+h1.post-title{font-size:clamp(1.7rem,5vw,2.4rem);margin-top:0}
+h2{font-size:1.6rem;margin-top:2.5rem;padding-top:.5rem}
+h3{font-size:1.25rem;margin-top:1.8rem}
+a{color:var(--accent)}
+code{background:var(--code);padding:.1em .35em;border-radius:3px;font-size:.9em;overflow-wrap:anywhere}
+pre{background:var(--code);padding:.8rem 1rem;overflow-x:auto;border-radius:3px;line-height:1.45}
+pre code{background:none;padding:0;overflow-wrap:normal}
+pre.diagram{border-left:3px solid var(--accent)}
+blockquote{margin:1.2rem 0;padding:.2rem 1rem;border-left:4px solid var(--accent);background:var(--bg);color:var(--muted)}
+.table-wrap{overflow-x:auto;margin:1rem 0;max-width:100%}
+table{border-collapse:collapse;font-size:.95rem;min-width:100%}
+th,td{border:1px solid var(--line);padding:.35rem .6rem;text-align:left;vertical-align:top}
+th{background:var(--code)}
+hr{border:0;border-top:1px solid var(--line);margin:2rem 0}
+li{margin:.25rem 0}
+@media print{body{background:#fff;color:#000}article{border:0}}
+</style>
+</head>
+<body>
+<main>
+<article>
+<h1 class="post-title">Drop a PDF, Get a Report: Adding Secure Uploads and Bigger Text to a Local docling-pdf Viewer</h1>
+<p><em>How a Python-standard-library server, a hash-pinned landing page and a 1.25× font change turned a command-line demo into a click-and-see tool, and why a Git badge that said "30" was a false alarm.</em></p>
+<p><strong>Reading time:</strong> about 9 minutes · <strong>Audience:</strong> developers, reviewers and anyone who has to use the tool</p>
+<hr />
+<h2>Introduction: the demo that needed a terminal</h2>
+<p>The docling-pdf demo analyses PDF files with the docling-pdf library. It exists twice, as a C++20 program and as a Rust program, with the same command line and the same output files: JSON, CSV, PNG page images and an HTML report.</p>
+<p>It worked, but using it was awkward. To analyse a PDF you copied the file into <code>input/</code> and ran <code>scripts/run_demos.sh</code>. To read the result you served <code>output/</code> with <code>python3 -m http.server</code>. That server could only show files. Nothing in the browser let you hand it a new one.</p>
+<p>Two small changes fixed that:</p>
+<ol>
+<li><strong>Upload.</strong> Choose a PDF on the landing page, press <strong>Upload and analyse</strong>, and a few seconds later the report opens next to the form.</li>
+<li><strong>Larger text.</strong> Every font in the reports and on the landing page is 25 % bigger.</li>
+</ol>
+<p>A third topic came up along the way. After a push, the editor's Source Control icon showed <strong>30 pending changes</strong>, while <code>git status</code> said the working tree was clean. Both were right. The last section explains why.</p>
+<p>This post combines the user's view (the functional description) with the developer's view (the technical specification). Read it top to bottom, or jump to the part you need.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th></th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Getting a PDF analysed</td>
+<td>Copy to <code>input/</code>, run <code>scripts/run_demos.sh</code></td>
+<td>Choose the file in the browser (the script route still works)</td>
+</tr>
+<tr>
+<td>Viewer server</td>
+<td><code>python3 -m http.server</code>, files only</td>
+<td><code>scripts/viewer_server.py</code>, files and uploads</td>
+</tr>
+<tr>
+<td>Report body text</td>
+<td>16 px browser default</td>
+<td>20 px</td>
+</tr>
+<tr>
+<td>Where uploads go</td>
+<td>–</td>
+<td><code>input/uploads/</code>, private, never overwritten</td>
+</tr>
+<tr>
+<td>Third-party Python packages</td>
+<td>–</td>
+<td><strong>0</strong></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>The big picture</h2>
+<p>The viewer has five parts, and only the server runs for a long time.</p>
+<pre class="diagram" aria-label="Mermaid diagram source"><code class="language-mermaid">flowchart LR
+    B[Browser&lt;br/&gt;landing page + report pane] --&gt;|1 POST /upload| S[viewer_server.py&lt;br/&gt;Python standard library]
+    S --&gt;|2 store, mode 0600| U[(input/uploads/)]
+    S --&gt;|3 run, with time limit| D[dpdf-demo&lt;br/&gt;C++ build, else Rust]
+    D --&gt;|4 JSON, CSV, PNG, HTML| O[(output/)]
+    S --&gt;|5 rebuild| M[make_index.sh]
+    M --&gt; O
+    S --&gt;|6 result page| B
+    O --&gt;|GET files| B
+</code></pre>
+<p>One rule shapes the design: <strong>the server never executes uploaded content.</strong> It stores the file, then starts the demo binary on it as a separate process with a time limit. If the PDF library crashes or hangs, the server reports a failure and keeps running.</p>
+<p>Only <code>output/</code> is ever served. <code>input/uploads/</code> can never be fetched back through the server.</p>
+<hr />
+<h2>The landing page: three panes, no framework</h2>
+<p>Start the viewer with <code>scripts/start.sh</code> and open the address it prints. By default that is <code>http://127.0.0.1:8765</code>.</p>
+<p>The page is plain HTML with its own styles. It makes no requests to other sites. It has three parts:</p>
+<ul>
+<li><strong>A. Upload form.</strong> Pick a PDF and press the button. A status line explains what is happening.</li>
+<li><strong>B. Run list.</strong> Every report, newest first, labelled <em>C++ demo</em> or <em>Rust demo</em>. Each entry opens in the pane, opens in a new tab, or expands to the JSON, CSV and PNG files of that run.</li>
+<li><strong>C. Viewer pane.</strong> Shows the selected report or the answer to an upload. Inside a report you can switch the word, line, shape, image and table boxes on and off.</li>
+</ul>
+<p>The landing page is a static file written by <code>scripts/make_index.sh</code>. This keeps it simple: no build step, it works offline, and it works with scripts disabled. The form itself needs no JavaScript, because <code>action</code>, <code>method</code>, <code>enctype</code>, <code>required</code> and <code>accept</code> are all plain HTML. The form's <code>target="viewer"</code> sends the answer into the pane, so the run list stays visible.</p>
+<hr />
+<h2>What happens when you upload a PDF</h2>
+<h3>The journey, in plain words</h3>
+<ol>
+<li>You choose a <code>.pdf</code> file. A small script in the page checks the name and size at once, so a wrong file never leaves the browser.</li>
+<li>The server checks that the request really comes from its own page and that the size is within the limit.</li>
+<li>It checks the file again <strong>by content</strong>. A real PDF contains <code>%PDF-</code> near the start. The name alone is never trusted.</li>
+<li>The file is saved as <code>input/uploads/&lt;UTC timestamp&gt;_&lt;name&gt;.pdf</code>.</li>
+<li><code>dpdf-demo demo</code> writes the JSON, CSV, PNG and HTML files to <code>output/</code>.</li>
+<li>The landing page is rebuilt, and the pane shows a result card with a link to the new report.</li>
+</ol>
+<h3>Ten gates, in a fixed order</h3>
+<p>Technically, a <code>POST /upload</code> passes ten gates. The cheap checks run <strong>before</strong> the body is read, so a refused request costs almost nothing.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Check</th>
+<th>Refusal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Path is <code>/upload</code></td>
+<td>404</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>Host</code> and <code>Origin</code> match this server</td>
+<td>403</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>Content-Length</code> present, all digits</td>
+<td>411</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>Content-Length</code> ≤ limit + 64 KB</td>
+<td>413</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Multipart body, field <code>file</code>, a file name</td>
+<td>400</td>
+</tr>
+<tr>
+<td>6</td>
+<td>The file itself ≤ limit</td>
+<td>413</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Name ends in <code>.pdf</code></td>
+<td>415</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Not empty, <code>%PDF-</code> in the first 1 KB</td>
+<td>400 / 415</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Store the file</td>
+<td>–</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Run the analysis</td>
+<td>422 on failure</td>
+</tr>
+</tbody>
+</table></div>
+<p>Gates 1 to 8 store nothing. The code reads in the same order as the table: each step either raises an <code>UploadError</code> or returns.</p>
+<h3>What you see in each case</h3>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Result in the pane</th>
+<th>Status</th>
+<th>Saved?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Valid PDF</td>
+<td>Green card <strong>Upload processed</strong>, with <em>Open the new report</em> and <em>Refresh the run list</em></td>
+<td>200</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Not a PDF (name or content)</td>
+<td>Red card, "Only .pdf files are accepted"</td>
+<td>415</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Over the size limit</td>
+<td>Red card, "larger than the limit of 50 MB"</td>
+<td>413</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Empty file or no file</td>
+<td>Red card, "The file is empty" / "Choose a PDF file first"</td>
+<td>400</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Request from another site</td>
+<td>Red card <strong>Forbidden</strong></td>
+<td>403</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Password-protected PDF</td>
+<td>"docling-pdf cannot open it without the password"</td>
+<td>422</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Analysis too slow</td>
+<td>"stopped after 300 s"</td>
+<td>422</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>No <code>dpdf-demo</code> built yet</td>
+<td><strong>Stored, but not processed</strong>, with the build command</td>
+<td>422</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table></div>
+<p>A file that is a valid PDF but can't be analysed is kept, so it isn't lost. You can process it again once the problem is fixed.</p>
+<blockquote>
+<p><strong>Why doesn't the run list update by itself?</strong> The landing page is static. The new report is in <code>output/</code> immediately and opens from the result card. Press <strong>Refresh the run list</strong> to reload the page and see it in the list.</p>
+</blockquote>
+<hr />
+<h2>Security: a localhost tool that still takes files seriously</h2>
+<p>The server is meant for one person on one computer. It still accepts files and starts a process, so every threat has a control and every control has a test.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A website reaching your server through a hostile DNS name (DNS rebinding)</td>
+<td><code>Host</code> must be <code>host</code>, <code>localhost</code> or <code>127.0.0.1</code>, each with the port</td>
+</tr>
+<tr>
+<td>Another web page posting a form to your server</td>
+<td><code>Origin</code>, when sent, must be this server. <code>Origin: null</code> is refused</td>
+</tr>
+<tr>
+<td>Memory exhaustion</td>
+<td>Declared length checked before reading, hard cap of limit + 64 KB, then the content limit</td>
+</tr>
+<tr>
+<td>Path traversal in the name (<code>../../x.pdf</code>)</td>
+<td>Only the last path part is kept, then <code>[A-Za-z0-9._-]</code>, at most 80 characters, always <code>.pdf</code>. That example becomes <code>x.pdf</code></td>
+</tr>
+<tr>
+<td>A harmful file renamed to <code>.pdf</code></td>
+<td><code>%PDF-</code> must appear in the first 1024 bytes. The file is stored and read by docling-pdf, never run, never served back</td>
+</tr>
+<tr>
+<td>Overwriting or reading other users' files</td>
+<td><code>O_CREAT|O_EXCL</code>, mode <code>0600</code>, folder <code>0700</code>, numeric suffix on a clash</td>
+</tr>
+<tr>
+<td>Reading uploads, dot files or the project through GET</td>
+<td>Only <code>output/</code> is served. No directory listing. Any dot path part gives 404</td>
+</tr>
+<tr>
+<td>Script injection through names or messages</td>
+<td>Every dynamic value is HTML-escaped. Result pages carry <code>default-src 'none'</code></td>
+</tr>
+<tr>
+<td>Command injection</td>
+<td>The command is an argument list with no shell. The path is the generated safe name</td>
+</tr>
+<tr>
+<td>Runaway analysis</td>
+<td><code>VIEWER_TIMEOUT_S</code> limit, one analysis at a time</td>
+</tr>
+<tr>
+<td>Inline script abuse on the landing page</td>
+<td>CSP <code>script-src 'sha256-…'</code>: only the one known script runs</td>
+</tr>
+</tbody>
+</table></div>
+<p>A few implementation details are worth showing.</p>
+<p><strong>Safe names.</strong> The name is never used as given:</p>
+<pre><code class="language-python">def safe_name(raw: str) -&gt; str:
+    base = re.split(r&quot;[\\/]&quot;, raw or &quot;&quot;)[-1]
+    stem, dot, ext = base.rpartition(&quot;.&quot;)
+    if not dot or ext.lower() != &quot;pdf&quot;:
+        raise UploadError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, &quot;Only .pdf files are accepted.&quot;)
+    stem = re.sub(r&quot;[^A-Za-z0-9._-]+&quot;, &quot;_&quot;, stem).strip(&quot;._-&quot;)[:80] or &quot;document&quot;
+    return f&quot;{stem}.pdf&quot;
+</code></pre>
+<p><strong>Multipart parsing without <code>cgi</code>.</strong> The <code>cgi</code> module is removed in Python 3.13, and a hand-written boundary scanner is a bug risk. The server prefixes the body with a synthetic header block and hands it to <code>email.parser.BytesParser</code> with the HTTP policy. That returns the exact bytes of each part, and any parser exception becomes a 400.</p>
+<p><strong>Atomic, private storage.</strong> <code>O_CREAT|O_EXCL</code> makes file creation atomic. Two uploads with the same name in the same second can't both win, and the second one gets <code>_2</code>. The mode <code>0600</code> is applied at creation, so the file is never world-readable, not even for a moment.</p>
+<p><strong>One analysis at a time.</strong> A lock covers both the demo run and the landing-page rebuild. The demos write timestamped files, and two parallel runs could share a second. The new report is found by <em>difference</em>: the set of <code>*_report.html</code> names before the run is compared with the set after it.</p>
+<p><strong>Hardening headers on every response</strong>, static files included: <code>X-Content-Type-Options: nosniff</code>, <code>Referrer-Policy: same-origin</code>, <code>Cache-Control: no-store</code>, and a <code>Server</code> header that hides the Python version.</p>
+<blockquote>
+<p><strong>This is not a hardened internet service.</strong> There is no login, no TLS and no rate limit. Keep <code>APP_HOST</code> on <code>127.0.0.1</code>. If you must expose it, put protection in front of it.</p>
+</blockquote>
+<hr />
+<h2>A CSP trick: allow exactly one inline script</h2>
+<p>The landing page has one small script. It checks the file name and size, disables the button while the analysis runs, and shows "Finished" when the result loads.</p>
+<p>A Content-Security-Policy normally forces a choice: <code>'unsafe-inline'</code> for scripts, which defeats the purpose, or a per-request nonce, which a static file can't have. The solution is to <strong>allow the script by its SHA-256 hash</strong>. The browser hashes the inline script and runs it only if the hash is in the <code>script-src</code> list.</p>
+<pre class="diagram" aria-label="Mermaid diagram source"><code class="language-mermaid">flowchart TD
+    V[&quot;SCRIPT variable&lt;br/&gt;(quoted heredoc, no expansion)&quot;] --&gt; H[&quot;openssl dgst -sha256 | base64&quot;]
+    H --&gt; C[&quot;CSP: script-src 'sha256-…'&quot;]
+    V --&gt; T[&quot;script tag with the same bytes&quot;]
+</code></pre>
+<p>The hash and the script come from the same shell variable, so they can't drift apart. A shell test recomputes the hash from the <em>delivered</em> <code>index.html</code> with Python, so it checks what a browser would actually see.</p>
+<p>Without <code>openssl</code>, the page simply omits the script and its hash. The form still works, and only the live feedback is lost.</p>
+<p>The script is a convenience, not a control. The server repeats every check.</p>
+<hr />
+<h2>Larger fonts: 1.25× everywhere, kept in step</h2>
+<p>The second change is about readability. Every size was multiplied by 1.25 and rounded to half a pixel.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Report body</td>
+<td>16 px (browser default, no explicit size)</td>
+<td><strong>20 px</strong></td>
+</tr>
+<tr>
+<td>Report title (h1)</td>
+<td>20 px</td>
+<td>25 px</td>
+</tr>
+<tr>
+<td>Header paragraph</td>
+<td>13 px</td>
+<td>16 px</td>
+</tr>
+<tr>
+<td>Document title (h2)</td>
+<td>18 px</td>
+<td>22.5 px</td>
+</tr>
+<tr>
+<td>Page heading (h3)</td>
+<td>15 px</td>
+<td>19 px</td>
+</tr>
+<tr>
+<td>Tables and notes</td>
+<td>12 px</td>
+<td>15 px</td>
+</tr>
+</tbody>
+</table></div>
+<p>The landing page was written with the larger values from the start: body 17.5 px, h1 21 px. Its Git history has no earlier value, so there is no "before" for it. The server's own result page uses 17.5 px for the body and 25 px for its title.</p>
+<p>Three small layout decisions keep larger text from breaking the page:</p>
+<ul>
+<li>Wide tables use <code>display:block; overflow-x:auto</code>. They scroll inside their section instead of widening the page.</li>
+<li>The page image with the box overlay is sized in PDF points, so the font zoom never shifts the overlays.</li>
+<li>The <em>new tab</em> link in the 420 px navigation is now <code>white-space:nowrap</code>. A long run name can no longer wrap it onto two lines.</li>
+</ul>
+<h3>Three writers, one look</h3>
+<p>HTML comes from three places: the C++ demo (<code>cpp/src/html.cpp</code>), the Rust demo (<code>rust/dpdf-core/src/html.rs</code>) and <code>scripts/make_index.sh</code>. The two reports must look identical, so the <strong>24 lines of report CSS are byte-for-byte equal</strong> in both languages. The C++ copy sits in a raw string <code>R"CSS(...)CSS"</code>, the Rust copy in <code>r#"..."#</code>.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Link</th>
+<th>How it stays consistent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C++ report ↔ Rust report</td>
+<td>Same CSS text, same markup order. Verified by a diff of the two blocks</td>
+</tr>
+<tr>
+<td>Reports → landing page</td>
+<td><code>make_index.sh</code> labels each run by grepping "C++ demo, generated" or "Rust demo, generated" and lists files with the same timestamp prefix</td>
+</tr>
+<tr>
+<td>Landing page ← callers</td>
+<td><code>start.sh</code>, <code>run_demos.sh</code> and the server (after every upload) all call the same script</td>
+</tr>
+<tr>
+<td>Upload → demo</td>
+<td><code>find_demo()</code> tries <code>VIEWER_DEMO_BIN</code>, then <code>cpp/build/dpdf-demo</code>, then <code>rust/target/debug/dpdf-demo</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>An honest gap remains: <strong>the identity of the two report styles is a convention, not a test.</strong> The Rust parity test compares JSON, CSV and PNG, and skips the HTML because it names the implementation. A ten-line test that extracts and compares both CSS blocks would close the gap.</p>
+<hr />
+<h2>Testing: including the bug the tests missed</h2>
+<p>The single gate is <code>bash tests/run_tests.sh</code>. It exits 0 only when every suite passes.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Suite</th>
+<th>Count</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python</td>
+<td>24 tests</td>
+<td>Helpers, storage, and a real server on a free port with a fake demo binary</td>
+</tr>
+<tr>
+<td>Shell (<code>test_make_index.sh</code>)</td>
+<td>37 checks</td>
+<td>Empty state, order, labels, escaping, form, CSP, hash match, atomic write</td>
+</tr>
+<tr>
+<td>C++ (<code>ctest</code>)</td>
+<td>2 of 2</td>
+<td>Demo logic</td>
+</tr>
+<tr>
+<td>Rust</td>
+<td>51 + 6 + 16 + 4</td>
+<td>Unit, integration and parity tests, plus <code>cargo fmt</code> and <code>clippy -D warnings</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The live-server tests use a temporary project root, so they never touch the real <code>input/</code> or <code>output/</code>. The fake binary is a tiny shell script that exits 3 when the name contains <code>password</code>, exits 1 for <code>broken</code>, and sleeps past the timeout for <code>slow</code>.</p>
+<h3>The bug a real browser found</h3>
+<p>The first version sent <code>Referrer-Policy: no-referrer</code>. Every <code>curl</code> test passed. But in Chrome, the first real upload failed with <strong>403</strong>.</p>
+<p>The cause: with <code>no-referrer</code>, Chrome posts a form with <code>Origin: null</code>, which the same-origin check correctly refuses. The fix was <code>Referrer-Policy: same-origin</code>, and a test now keeps both halves of the behaviour: <code>Origin: null</code> is refused, the real origin is accepted.</p>
+<p>The alternative, accepting <code>Origin: null</code>, would have let sandboxed pages from other sites in. The lesson is that you should test in a real browser, because command-line tests can't reproduce browser behaviour.</p>
+<p>The verified run uploaded <code>2206.01062.pdf</code>. The stored file had mode <code>-rw-------</code> in a <code>drwx------</code> folder, and the 9-page report opened in the pane.</p>
+<hr />
+<h2>The mystery of the 30 changes</h2>
+<p>After pushing, the editor's Source Control icon showed a badge of <strong>30</strong>. Yet <code>git status</code> in the project said <em>working tree clean</em>.</p>
+<p>Both statements are true, because they describe different repositories:</p>
+<ul>
+<li><strong>Your repository</strong> (<code>main</code>): <code>HEAD</code> equals <code>origin/main</code> at <code>3f1ff4b</code>. Zero changes, nothing missing on GitHub.</li>
+<li><strong>Fourteen nested third-party repositories</strong> under <code>_source/build-native/</code>, cloned by CMake's FetchContent while building the libraries. The editor discovers them inside the ignored <code>_source/</code> folder, and each has its own history and remotes.</li>
+</ul>
+<p>Four of them have build leftovers:</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Nested repository</th>
+<th>Changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Little-CMS (<code>extlib_lcms2</code>)</td>
+<td>18 (1 modified Makefile, 17 untracked)</td>
+</tr>
+<tr>
+<td>cxxopts (<code>extlib_cxxopts</code>)</td>
+<td>8</td>
+</tr>
+<tr>
+<td>OpenJPEG (<code>extlib_openjpeg</code>)</td>
+<td>3</td>
+</tr>
+<tr>
+<td>asmjit (<code>asmjit-src</code>)</td>
+<td>1 (<code>.DS_Store</code>)</td>
+</tr>
+<tr>
+<td>10 other clones (qpdf, utfcpp, libjpeg-turbo, freetype, loguru, blend2d, nlohmann/json, utf8proc, dlg, ftest)</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>18 + 8 + 3 + 1 = <strong>30</strong>.</p>
+<p><strong>Should you commit them?</strong> No. They are build files inside clones whose remotes belong to other people.</p>
+<p><strong>How do you clear the badge?</strong> Any of these works:</p>
+<ul>
+<li>Set <code>"git.autoRepositoryDetection": false</code> in <code>.vscode/settings.json</code>.</li>
+<li>Set <code>"git.repositoryScanIgnoredFolders": ["_source", ".local"]</code>.</li>
+<li>Close the nested repositories in the Source Control panel.</li>
+<li>Run <code>scripts/cleanup.sh</code>, which removes them with the build folder.</li>
+</ul>
+<h3>One real finding</h3>
+<p>The investigation turned up one genuine problem. The last push also uploaded a debug file, <code>.bob/artifacts/snap.txt</code> (a browser accessibility dump of about 114,000 lines), and two error screenshots. That is roughly 7.5 MB, because <code>.bob/artifacts/</code> was not ignored. They do no harm, but they should be removed with <code>git rm</code>.</p>
+<p>The push script <code>scripts/github-push.sh</code> also deserves a better routine. It runs <code>git add .</code>, commits with the message "update", and pushes. It runs no tests and doesn't pull first. Run <code>bash tests/run_tests.sh</code> before pushing, and write a real commit message.</p>
+<hr />
+<h2>Configuration: everything has a default</h2>
+<p>All settings come from <code>.env</code>. <code>.env.example</code> lists them, and nothing is required.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>APP_HOST</code></td>
+<td><code>127.0.0.1</code></td>
+<td>Bind address and allowed host name. Keep it local</td>
+</tr>
+<tr>
+<td><code>APP_PORT</code></td>
+<td><code>8765</code></td>
+<td>Port. Port 5000 is refused because macOS AirDrop uses it</td>
+</tr>
+<tr>
+<td><code>VIEWER_MAX_UPLOAD_MB</code></td>
+<td><code>50</code></td>
+<td>Upload limit, enforced by the server and shown to the user</td>
+</tr>
+<tr>
+<td><code>VIEWER_TIMEOUT_S</code></td>
+<td><code>300</code></td>
+<td>Time limit of one analysis</td>
+</tr>
+<tr>
+<td><code>VIEWER_DEMO_BIN</code></td>
+<td>automatic</td>
+<td>Demo binary to use</td>
+</tr>
+<tr>
+<td><code>APP_START_CMD</code></td>
+<td>the viewer server</td>
+<td>Replaces the server. With <code>python3 -m http.server</code>, the upload form cannot work</td>
+</tr>
+</tbody>
+</table></div>
+<p>Empty values are ignored and the default is used.</p>
+<hr />
+<h2>Design decisions at a glance</h2>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Why</th>
+<th>Rejected alternative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python standard library only</td>
+<td>Nothing to install or audit</td>
+<td>Flask or FastAPI: more code and a virtual environment for one endpoint</td>
+</tr>
+<tr>
+<td><code>email.parser</code> for multipart</td>
+<td>Correct boundaries and encodings, raw bytes, survives Python 3.13</td>
+<td>A hand-written splitter, or treating the raw body as the file</td>
+</tr>
+<tr>
+<td>Static HTML landing page</td>
+<td>No framework, no build step, works offline</td>
+<td>A single-page application</td>
+</tr>
+<tr>
+<td>Hash-based CSP</td>
+<td>One inline script without <code>'unsafe-inline'</code> and without a nonce</td>
+<td><code>script-src 'unsafe-inline'</code>, or an external script file</td>
+</tr>
+<tr>
+<td><code>Referrer-Policy: same-origin</code></td>
+<td>The check needs a real <code>Origin</code></td>
+<td>Accepting <code>Origin: null</code></td>
+</tr>
+<tr>
+<td>One lock around the demo and index rebuild</td>
+<td>No shared timestamps, index always reflects a finished run</td>
+<td>A queue or worker pool: more code, no benefit locally</td>
+</tr>
+<tr>
+<td>A process per analysis, with timeout</td>
+<td>A crash or hang can't take down the server</td>
+<td>Linking the library into the server</td>
+</tr>
+<tr>
+<td>Check name <em>and</em> content</td>
+<td>The name decides the stored name, the content decides what the library receives</td>
+<td>Trusting the browser's <code>Content-Type</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2>Know the limits</h2>
+<ul>
+<li><strong>One PDF at a time.</strong> Several uploads queue, and the browser shows only a busy button while it waits.</li>
+<li><strong>In-memory upload.</strong> The whole file is held in memory, up to the limit plus 64 KB. Streaming to disk would lift the limit.</li>
+<li><strong>No login, no HTTPS, no rate limit.</strong> It is made for one person on one computer.</li>
+<li><strong>Static run list.</strong> It needs a reload after an upload.</li>
+<li><strong>Uploads are kept.</strong> <code>cleanup.sh</code> doesn't delete <code>input/</code> or <code>output/</code>, and there is no clean-up policy yet.</li>
+<li><strong>Not an analysis engine.</strong> docling-pdf has no layout analysis, table detection or OCR. The tables and reading order in the reports are rule-based demo post-processing, and are labelled as such.</li>
+<li><strong>One untested click.</strong> The <em>Refresh the run list</em> link was verified by reloading <code>/</code>, but the automated browser couldn't click inside the sandboxed pane.</li>
+</ul>
+<hr />
+<h2>Conclusion: key takeaways</h2>
+<ol>
+<li><strong>Removing a terminal step changes who can use a tool.</strong> One form turned "copy a file, run a script" into "choose a file, press a button", with no new dependency.</li>
+<li><strong>Validate twice, trust once.</strong> The browser script gives quick feedback, and the server repeats every check. Names are sanitised and content is verified, so neither the file name nor the browser's claims are trusted.</li>
+<li><strong>Constrain instead of loosening.</strong> A SHA-256 CSP hash, a same-origin check, private file modes and a time-limited child process let a static page and a 361-line server stay small and safe.</li>
+<li><strong>Test in a real browser.</strong> A single <code>Referrer-Policy</code> value passed every <code>curl</code> test and still broke Chrome.</li>
+<li><strong>Duplicated code needs a guard.</strong> Two identical CSS blocks stay identical only by convention until a test compares them.</li>
+<li><strong>Read the whole picture before acting on a warning.</strong> The "30 changes" were a clean project plus 14 upstream clones. The real problem was a 7.5 MB debug dump that nobody had looked for.</li>
+</ol>
+<p>The result is a local viewer where you can drop in a PDF and read the analysis seconds later, in text that is easy to read. Its limits are documented, and the design choices behind it are written down.</p>
+<hr />
+<p><em>Source documents: <code>Docs/Functional-Description.html</code> and <code>Docs/Technical-Specification.html</code>. Project license: MIT (see <code>LICENSE</code>).</em></p>
+</article>
+</main>
+</body>
+</html>
