@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>docling-pdf demo: functional description of the upload feature and the font scaling</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#161616;background:#f4f4f4}
+header{background:#161616;color:#fff;padding:28px 32px}
+header h1{margin:0 0 6px;font-size:30px;font-weight:600}
+header p{margin:0;color:#c6c6c6;font-size:16px}
+.wrap{display:flex;max-width:1280px;margin:0 auto;align-items:flex-start}
+nav{position:sticky;top:0;width:250px;flex:none;padding:24px 16px 24px 24px;font-size:15px;max-height:100vh;overflow:auto}
+nav b{display:block;margin-bottom:8px;color:#525252;text-transform:uppercase;letter-spacing:.04em;font-size:13px}
+nav a{display:block;color:#0f62fe;text-decoration:none;padding:3px 0}
+nav a:hover{text-decoration:underline}
+main{flex:1;min-width:0;padding:8px 32px 48px}
+section{background:#fff;border-left:4px solid #0f62fe;padding:6px 26px 18px;margin:22px 0}
+h2{font-size:25px;margin:18px 0 8px}
+h3{font-size:19px;margin:22px 0 6px}
+p{margin:8px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15.5px}
+th,td{border:1px solid #c6c6c6;padding:6px 10px;text-align:left;vertical-align:top}
+th{background:#e0e0e0}
+code{background:#ececec;padding:0 5px;border-radius:3px;font-size:.92em}
+pre{background:#161616;color:#f4f4f4;padding:14px 16px;overflow:auto;font-size:14px;line-height:1.45;border-radius:3px}
+pre code{background:none;padding:0;color:inherit}
+figure{margin:18px 0;background:#fafafa;border:1px solid #e0e0e0;padding:12px}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:14.5px;color:#525252;margin-top:8px}
+.note{border-left:4px solid #f1c21b;background:#fcf4d6;padding:8px 14px;margin:14px 0}
+.ok{border-left:4px solid #24a148;background:#defbe6;padding:8px 14px;margin:14px 0}
+.bad{border-left:4px solid #da1e28;background:#fff1f1;padding:8px 14px;margin:14px 0}
+.tag{display:inline-block;font-size:13px;border-radius:9px;padding:0 8px;background:#d0e2ff;color:#001d6c}
+.kpi{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
+.kpi div{flex:1;min-width:150px;background:#f4f4f4;border:1px solid #e0e0e0;padding:10px 14px}
+.kpi b{display:block;font-size:26px;color:#0f62fe}
+footer{max-width:1280px;margin:0 auto;padding:0 32px 40px;color:#525252;font-size:14.5px}
+@media (max-width:900px){.wrap{display:block}nav{position:static;width:auto;max-height:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>Upload feature and larger fonts: functional description</h1>
+<p>docling-pdf demo (C++20 and Rust) &middot; local viewer &middot; written for users and reviewers &middot; companion of <a href="Technical-Specification.html" style="color:#a6c8ff">Technical-Specification.html</a></p>
+</header>
+<div class="wrap">
+<nav>
+<b>Contents</b>
+<a href="#purpose">1. Purpose and scope</a>
+<a href="#overview">2. What changed, in short</a>
+<a href="#landing">3. The landing page</a>
+<a href="#upload">4. Upload a PDF</a>
+<a href="#fonts">5. Larger fonts</a>
+<a href="#sync">6. How the pieces stay in step</a>
+<a href="#repo">7. State of the Git repositories</a>
+<a href="#config">8. Settings</a>
+<a href="#checked">9. What was checked</a>
+<a href="#limits">10. Limits to know</a>
+</nav>
+<main>
+
+<section id="purpose">
+<h2>1. Purpose and scope</h2>
+<p>The docling-pdf demo analyses PDF files with the docling-pdf library. It exists twice, in <b>C++20</b> and in <b>Rust</b>,
+with the same command line and the same output files. Until now a user had to copy a PDF into <code>input/</code> and run
+a script. This document describes two improvements to the local viewer from the point of view of the person using it:</p>
+<ul>
+<li><b>Upload:</b> choose a PDF in the browser, and see its analysis report a few seconds later, with no command line.</li>
+<li><b>Larger text:</b> every font in the reports and on the landing page is 25 % bigger, so the pages are easier to read.</li>
+</ul>
+<p>It also explains one thing that confused the push workflow: why the Git panel of the editor shows <b>30</b> pending changes
+although the project repository is clean (section 7).</p>
+<p>How it is built is in the companion document, the <a href="Technical-Specification.html">technical specification</a>.</p>
+</section>
+
+<section id="overview">
+<h2>2. What changed, in short</h2>
+<div class="kpi">
+<div><b>1 form</b>Upload a PDF on the landing page</div>
+<div><b>&times; 1.25</b>All font sizes, in C++ and Rust</div>
+<div><b>0 packages</b>The server uses Python only</div>
+<div><b>50 MB</b>Default size limit (changeable)</div>
+</div>
+<table>
+<tr><th>Area</th><th>Before</th><th>After</th></tr>
+<tr><td>Getting a PDF analysed</td><td>Copy to <code>input/</code>, run <code>scripts/run_demos.sh</code></td><td>Choose the file on the landing page, press <i>Upload and analyse</i> (the script route still works)</td></tr>
+<tr><td>Viewer server</td><td><code>python3 -m http.server</code> (can only show files)</td><td><code>scripts/viewer_server.py</code> (shows files and accepts uploads)</td></tr>
+<tr><td>Text size</td><td>Report body at the browser default of 16 px</td><td>Report body at 20 px, landing page at 17.5 px</td></tr>
+<tr><td>Where uploads go</td><td>-</td><td><code>input/uploads/</code>, private to the user, never overwritten</td></tr>
+</table>
+
+<figure>
+<svg viewBox="0 0 980 430" role="img" aria-label="The browser, the viewer server, and the files and programs behind it">
+<defs>
+<marker id="a1" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#161616"/></marker>
+<marker id="a1b" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#0f62fe"/></marker>
+</defs>
+<rect x="20" y="40" width="270" height="350" rx="6" fill="#fff" stroke="#161616" stroke-width="2"/>
+<text x="155" y="68" text-anchor="middle" font-size="18" font-weight="700">Browser</text>
+<text x="155" y="86" text-anchor="middle" font-size="13" fill="#525252">landing page (output/index.html)</text>
+<rect x="40" y="102" width="230" height="62" rx="4" fill="#d0e2ff" stroke="#0f62fe"/>
+<text x="155" y="128" text-anchor="middle" font-size="16" font-weight="600">Upload form</text>
+<text x="155" y="148" text-anchor="middle" font-size="13">choose a PDF, press the button</text>
+<rect x="40" y="180" width="230" height="70" rx="4" fill="#e8e8e8" stroke="#8d8d8d"/>
+<text x="155" y="208" text-anchor="middle" font-size="16" font-weight="600">Run list</text>
+<text x="155" y="228" text-anchor="middle" font-size="13">every report, newest first</text>
+<rect x="40" y="266" width="230" height="104" rx="4" fill="#defbe6" stroke="#24a148"/>
+<text x="155" y="304" text-anchor="middle" font-size="16" font-weight="600">Report viewer</text>
+<text x="155" y="324" text-anchor="middle" font-size="13">shows the chosen report</text>
+<text x="155" y="342" text-anchor="middle" font-size="13">or the upload result</text>
+
+<rect x="370" y="150" width="220" height="130" rx="6" fill="#fff" stroke="#0f62fe" stroke-width="2.5"/>
+<text x="480" y="188" text-anchor="middle" font-size="17" font-weight="700">viewer_server.py</text>
+<text x="480" y="210" text-anchor="middle" font-size="13">checks the upload</text>
+<text x="480" y="228" text-anchor="middle" font-size="13">stores it, runs the analysis</text>
+<text x="480" y="246" text-anchor="middle" font-size="13">serves the files of output/</text>
+<text x="480" y="266" text-anchor="middle" font-size="12" fill="#525252">Python standard library only</text>
+
+<rect x="700" y="40" width="250" height="76" rx="6" fill="#fff4d6" stroke="#b28600" stroke-width="2"/>
+<text x="825" y="72" text-anchor="middle" font-size="16" font-weight="700">input/uploads/</text>
+<text x="825" y="94" text-anchor="middle" font-size="13">your PDFs, mode 0600</text>
+<rect x="700" y="150" width="250" height="90" rx="6" fill="#fff" stroke="#8a3ffc" stroke-width="2"/>
+<text x="825" y="182" text-anchor="middle" font-size="16" font-weight="700">dpdf-demo</text>
+<text x="825" y="204" text-anchor="middle" font-size="13">C++ build, else Rust build</text>
+<text x="825" y="222" text-anchor="middle" font-size="13">uses docling-pdf</text>
+<rect x="700" y="290" width="250" height="76" rx="6" fill="#defbe6" stroke="#24a148" stroke-width="2"/>
+<text x="825" y="322" text-anchor="middle" font-size="16" font-weight="700">output/</text>
+<text x="825" y="344" text-anchor="middle" font-size="13">JSON, CSV, PNG, HTML report</text>
+<rect x="370" y="330" width="220" height="60" rx="6" fill="#fff" stroke="#8d8d8d" stroke-width="2"/>
+<text x="480" y="357" text-anchor="middle" font-size="15" font-weight="700">make_index.sh</text>
+<text x="480" y="376" text-anchor="middle" font-size="12.5">rebuilds the landing page</text>
+
+<path d="M290,190 L368,190" stroke="#0f62fe" stroke-width="2.5" fill="none" marker-end="url(#a1b)"/>
+<text x="329" y="180" text-anchor="middle" font-size="12" fill="#0f62fe">1 upload</text>
+<path d="M368,250 L292,250" stroke="#161616" stroke-width="2" fill="none" marker-end="url(#a1)"/>
+<text x="329" y="268" text-anchor="middle" font-size="12">6 result</text>
+<path d="M590,170 L700,90" stroke="#161616" stroke-width="2" fill="none" marker-end="url(#a1)"/>
+<text x="660" y="118" font-size="12">2 store</text>
+<path d="M590,200 L698,200" stroke="#161616" stroke-width="2" fill="none" marker-end="url(#a1)"/>
+<text x="644" y="192" text-anchor="middle" font-size="12">3 analyse</text>
+<path d="M825,240 L825,288" stroke="#161616" stroke-width="2" fill="none" marker-end="url(#a1)"/>
+<text x="838" y="268" font-size="12">4 report</text>
+<path d="M480,280 L480,328" stroke="#161616" stroke-width="2" fill="none" marker-end="url(#a1)"/>
+<text x="492" y="308" font-size="12">5 refresh</text>
+<path d="M590,360 L698,340" stroke="#161616" stroke-width="2" fill="none" marker-end="url(#a1)"/>
+</svg>
+<figcaption>Figure 1. The feature at a glance. The numbers follow one upload from the form (1) to the result in the viewer pane (6).</figcaption>
+</figure>
+</section>
+
+<section id="landing">
+<h2>3. The landing page</h2>
+<p>Open the address printed by <code>scripts/start.sh</code> (by default <code>http://127.0.0.1:8765</code>). The page has
+three parts. It is plain HTML with its own styles, and it makes no requests to other sites.</p>
+
+<figure>
+<svg viewBox="0 0 980 420" role="img" aria-label="Wireframe of the landing page">
+<rect x="10" y="10" width="960" height="400" fill="#f4f4f4" stroke="#161616" stroke-width="2"/>
+<rect x="10" y="10" width="960" height="52" fill="#161616"/>
+<text x="28" y="43" font-size="20" font-weight="700" fill="#fff">docling-pdf demo</text>
+<text x="215" y="43" font-size="13" fill="#c6c6c6">Reports of the C++ and the Rust demo. No external requests, no framework.</text>
+<rect x="10" y="62" width="330" height="348" fill="#fff" stroke="#e0e0e0"/>
+<rect x="24" y="76" width="302" height="128" fill="#f4f4f4" stroke="#8d8d8d"/>
+<text x="38" y="100" font-size="16" font-weight="700">Upload a PDF</text>
+<rect x="38" y="112" width="120" height="26" fill="#fff" stroke="#525252"/>
+<text x="98" y="130" text-anchor="middle" font-size="13">Choose File</text>
+<text x="168" y="130" font-size="13">No file chosen</text>
+<rect x="38" y="148" width="160" height="30" fill="#0f62fe"/>
+<text x="118" y="168" text-anchor="middle" font-size="14" fill="#fff">Upload and analyse</text>
+<text x="38" y="196" font-size="11.5" fill="#525252">PDF only, up to 50 MB. The report opens on the right.</text>
+<text x="24" y="232" font-size="13" font-weight="700" fill="#525252">RUNS (NEWEST FIRST)</text>
+<text x="24" y="256" font-size="14" fill="#0f62fe">20261220_143405_report.html</text>
+<rect x="196" y="243" width="64" height="18" rx="9" fill="#e0e0e0"/><text x="228" y="256" text-anchor="middle" font-size="11">C++ demo</text>
+<text x="272" y="256" font-size="12" fill="#0f62fe">new tab</text>
+<text x="24" y="276" font-size="12" fill="#525252">&#9656; 15 files of this run</text>
+<text x="24" y="304" font-size="14" fill="#0f62fe">20261220_141528_report.html</text>
+<rect x="196" y="291" width="64" height="18" rx="9" fill="#e0e0e0"/><text x="228" y="304" text-anchor="middle" font-size="11">C++ demo</text>
+<text x="272" y="304" font-size="12" fill="#0f62fe">new tab</text>
+<text x="24" y="324" font-size="12" fill="#525252">&#9656; 22 files of this run</text>
+<text x="24" y="360" font-size="13" font-weight="700" fill="#525252">IN A REPORT</text>
+<text x="24" y="380" font-size="12" fill="#525252">&#8226; Toggle word, line, shape, image, table boxes</text>
+<text x="24" y="398" font-size="12" fill="#525252">&#8226; Tables are demo post-processing</text>
+<rect x="340" y="62" width="630" height="348" fill="#fff"/>
+<rect x="340" y="62" width="630" height="40" fill="#161616"/>
+<text x="358" y="89" font-size="16" font-weight="700" fill="#fff">docling-pdf demo report</text>
+<rect x="358" y="120" width="594" height="272" fill="#fff" stroke="#0f62fe" stroke-width="3"/>
+<text x="376" y="150" font-size="17" font-weight="700">20261220_143405_2206.01062.pdf</text>
+<text x="376" y="172" font-size="12" fill="#525252">docling-pdf 0.1.0, 9 pages</text>
+<rect x="376" y="186" width="558" height="120" fill="#fafafa" stroke="#c6c6c6"/>
+<text x="655" y="252" text-anchor="middle" font-size="14" fill="#525252">page image with word and table boxes</text>
+<text x="376" y="330" font-size="13">&#9745; words  &#9744; lines  &#9744; shapes  &#9744; images  &#9745; tables</text>
+<rect x="24" y="76" width="302" height="128" fill="none" stroke="#0f62fe" stroke-width="3"/>
+<text x="334" y="84" font-size="12" fill="#0f62fe" font-weight="700">A</text>
+<rect x="24" y="218" width="302" height="118" fill="none" stroke="#8d8d8d" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="334" y="226" font-size="12" fill="#525252" font-weight="700">B</text>
+<text x="350" y="116" font-size="12" fill="#24a148" font-weight="700">C</text>
+</svg>
+<figcaption>Figure 2. The landing page. <b>A</b> upload form, <b>B</b> run list, <b>C</b> viewer pane. The values shown are real, from the verified upload of <code>2206.01062.pdf</code>.</figcaption>
+</figure>
+
+<table>
+<tr><th>Part</th><th>What the user does</th><th>What the user sees</th></tr>
+<tr><td><b>A</b> Upload form</td><td>Chooses a PDF and presses <i>Upload and analyse</i></td><td>A status line under the button, then the result in part C</td></tr>
+<tr><td><b>B</b> Run list</td><td>Clicks a report to open it, or <i>new tab</i> to open it alone, or opens <i>N files of this run</i> to reach the JSON, CSV and PNG files</td><td>Every run, newest first, labelled <span class="tag">C++ demo</span> or <span class="tag">Rust demo</span></td></tr>
+<tr><td><b>C</b> Viewer pane</td><td>Switches the word, line, shape, image and table boxes on or off</td><td>The selected report, or the answer to an upload</td></tr>
+</table>
+</section>
+
+<section id="upload">
+<h2>4. Upload a PDF</h2>
+<h3>4.1 The journey of one upload</h3>
+<ol>
+<li>The user chooses a <code>.pdf</code> file. A small script in the page checks the name and the size at once, so a wrong file is stopped before anything is sent.</li>
+<li>The server checks that the request really comes from its own page, and that the file is within the size limit.</li>
+<li>It checks the file again by its <b>content</b>: a real PDF starts with <code>%PDF-</code>. The name alone is never trusted.</li>
+<li>The file is saved in <code>input/uploads/</code> under a time-stamped name.</li>
+<li>The analysis (<code>dpdf-demo demo</code>) writes the JSON, CSV, PNG and HTML report files to <code>output/</code>.</li>
+<li>The landing page is rebuilt, and the right pane shows a result with a link to the new report.</li>
+</ol>
+
+<figure>
+<svg viewBox="0 0 980 560" role="img" aria-label="Swimlane of one upload, with the refusal paths">
+<defs><marker id="a2" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#161616"/></marker>
+<marker id="a2r" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#da1e28"/></marker></defs>
+<g font-size="14" font-weight="700">
+<rect x="10" y="10" width="300" height="34" fill="#d0e2ff" stroke="#0f62fe"/><text x="160" y="32" text-anchor="middle">User and browser</text>
+<rect x="330" y="10" width="320" height="34" fill="#e8daff" stroke="#8a3ffc"/><text x="490" y="32" text-anchor="middle">Viewer server</text>
+<rect x="670" y="10" width="300" height="34" fill="#defbe6" stroke="#24a148"/><text x="820" y="32" text-anchor="middle">Files and analysis</text>
+</g>
+<g stroke="#e0e0e0"><line x1="160" y1="44" x2="160" y2="550"/><line x1="490" y1="44" x2="490" y2="550"/><line x1="820" y1="44" x2="820" y2="550"/></g>
+
+<rect x="60" y="62" width="200" height="42" rx="4" fill="#fff" stroke="#0f62fe" stroke-width="2"/>
+<text x="160" y="80" text-anchor="middle" font-size="13">Chooses a PDF,</text><text x="160" y="96" text-anchor="middle" font-size="13">presses the button</text>
+<rect x="60" y="122" width="200" height="50" rx="4" fill="#fff" stroke="#0f62fe" stroke-width="2"/>
+<text x="160" y="142" text-anchor="middle" font-size="13">Page checks name</text><text x="160" y="158" text-anchor="middle" font-size="13">(.pdf) and size</text>
+<path d="M160,104 L160,120" stroke="#161616" stroke-width="2" marker-end="url(#a2)"/>
+<path d="M260,148 L330,148 L330,190 L388,190" stroke="#161616" stroke-width="2" fill="none" marker-end="url(#a2)"/>
+<text x="272" y="140" font-size="11.5">POST /upload</text>
+
+<rect x="390" y="168" width="200" height="44" rx="4" fill="#fff" stroke="#8a3ffc" stroke-width="2"/>
+<text x="490" y="187" text-anchor="middle" font-size="13">Host and Origin</text><text x="490" y="203" text-anchor="middle" font-size="13">are this server?</text>
+<rect x="390" y="232" width="200" height="44" rx="4" fill="#fff" stroke="#8a3ffc" stroke-width="2"/>
+<text x="490" y="251" text-anchor="middle" font-size="13">Size known and</text><text x="490" y="267" text-anchor="middle" font-size="13">within the limit?</text>
+<rect x="390" y="296" width="200" height="44" rx="4" fill="#fff" stroke="#8a3ffc" stroke-width="2"/>
+<text x="490" y="315" text-anchor="middle" font-size="13">Name .pdf and content</text><text x="490" y="331" text-anchor="middle" font-size="13">starts with %PDF- ?</text>
+<rect x="390" y="360" width="200" height="44" rx="4" fill="#fff" stroke="#8a3ffc" stroke-width="2"/>
+<text x="490" y="379" text-anchor="middle" font-size="13">Save the file</text><text x="490" y="395" text-anchor="middle" font-size="13">(private, never replaced)</text>
+<path d="M490,212 L490,230" stroke="#161616" stroke-width="2" marker-end="url(#a2)"/>
+<path d="M490,276 L490,294" stroke="#161616" stroke-width="2" marker-end="url(#a2)"/>
+<path d="M490,340 L490,358" stroke="#161616" stroke-width="2" marker-end="url(#a2)"/>
+
+<rect x="700" y="356" width="240" height="52" rx="4" fill="#fff4d6" stroke="#b28600" stroke-width="2"/>
+<text x="820" y="378" text-anchor="middle" font-size="13" font-weight="700">input/uploads/</text><text x="820" y="396" text-anchor="middle" font-size="12">20261220_143405_name.pdf</text>
+<path d="M590,382 L698,382" stroke="#161616" stroke-width="2" marker-end="url(#a2)"/>
+<rect x="700" y="424" width="240" height="44" rx="4" fill="#fff" stroke="#24a148" stroke-width="2"/>
+<text x="820" y="443" text-anchor="middle" font-size="13">dpdf-demo demo</text><text x="820" y="459" text-anchor="middle" font-size="12">one at a time, time limit</text>
+<path d="M490,404 L490,446 L698,446" stroke="#161616" stroke-width="2" fill="none" marker-end="url(#a2)"/>
+<rect x="700" y="484" width="240" height="44" rx="4" fill="#defbe6" stroke="#24a148" stroke-width="2"/>
+<text x="820" y="503" text-anchor="middle" font-size="13">output/ report files</text><text x="820" y="519" text-anchor="middle" font-size="12">then index.html is rebuilt</text>
+<path d="M820,468 L820,482" stroke="#161616" stroke-width="2" marker-end="url(#a2)"/>
+<path d="M698,506 L490,506 L490,470" stroke="#161616" stroke-width="2" fill="none"/>
+<rect x="390" y="470" width="200" height="40" rx="4" fill="#fff" stroke="#8a3ffc" stroke-width="2"/>
+<text x="490" y="486" text-anchor="middle" font-size="13">Result page</text><text x="490" y="502" text-anchor="middle" font-size="12">with link to the report</text>
+<path d="M390,490 L262,490" stroke="#161616" stroke-width="2" marker-end="url(#a2)"/>
+<rect x="60" y="468" width="200" height="50" rx="4" fill="#defbe6" stroke="#24a148" stroke-width="2"/>
+<text x="160" y="488" text-anchor="middle" font-size="13" font-weight="700">Upload processed</text><text x="160" y="506" text-anchor="middle" font-size="12">open report, refresh list</text>
+
+<g stroke="#da1e28" stroke-width="2" fill="none">
+<path d="M392,190 L350,190 L350,126 L262,126" stroke-dasharray="6 4" marker-end="url(#a2r)"/>
+</g>
+<rect x="12" y="214" width="220" height="150" rx="4" fill="#fff1f1" stroke="#da1e28" stroke-width="2"/>
+<text x="122" y="236" text-anchor="middle" font-size="13" font-weight="700" fill="#da1e28">Refusals (page shows why)</text>
+<text x="24" y="258" font-size="12">403  wrong Host or Origin</text>
+<text x="24" y="276" font-size="12">411  size missing</text>
+<text x="24" y="294" font-size="12">413  file too large</text>
+<text x="24" y="312" font-size="12">415  not a PDF by name or content</text>
+<text x="24" y="330" font-size="12">400  empty file, no file, bad form</text>
+<text x="24" y="348" font-size="12">422  analysis failed or timed out</text>
+<path d="M390,254 L234,254" stroke="#da1e28" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a2r)"/>
+</svg>
+<figcaption>Figure 3. One upload from the browser to the report. Red dashed paths are refusals. A refused file is never saved (except a file that is valid but cannot be analysed, which is kept so it is not lost).</figcaption>
+</figure>
+
+<h3>4.2 What the user sees in each case</h3>
+<table>
+<tr><th>Situation</th><th>Result in the viewer pane</th><th>HTTP status</th><th>File saved?</th></tr>
+<tr><td>A valid PDF</td><td>Green card <i>Upload processed</i>, links <i>Open the new report</i> and <i>Refresh the run list</i></td><td>200</td><td>Yes</td></tr>
+<tr><td>A file that is not a PDF (by name or by content)</td><td>Red card <i>Upload refused</i>: "Only .pdf files are accepted" or "not a PDF"</td><td>415</td><td>No</td></tr>
+<tr><td>A file over the limit</td><td>Red card: "larger than the limit of 50 MB"</td><td>413</td><td>No</td></tr>
+<tr><td>An empty file, or no file chosen</td><td>Red card: "The file is empty" or "Choose a PDF file first"</td><td>400</td><td>No</td></tr>
+<tr><td>A request from another site</td><td>Red card <i>Forbidden</i></td><td>403</td><td>No</td></tr>
+<tr><td>A password-protected PDF</td><td>Red card: "docling-pdf cannot open it without the password"</td><td>422</td><td>Yes</td></tr>
+<tr><td>An analysis that runs too long</td><td>Red card: "stopped after 300 s"</td><td>422</td><td>Yes</td></tr>
+<tr><td>No <code>dpdf-demo</code> built yet</td><td>Red card <i>Stored, but not processed</i>, with the command to build one</td><td>422</td><td>Yes</td></tr>
+</table>
+<div class="note"><b>Why the run list does not update by itself.</b> The landing page is a static file. The new report is in <code>output/</code> at once and opens from the result card. Press <i>Refresh the run list</i> to reload the page and see it in the list.</div>
+
+<h3>4.3 Safety, in plain words</h3>
+<table>
+<tr><th>Risk</th><th>What stops it</th></tr>
+<tr><td>A harmful file renamed to <code>.pdf</code></td><td>The content must start with <code>%PDF-</code>. The file is only stored and read by docling-pdf. It is never run and never served back.</td></tr>
+<tr><td>A very large file filling the disk</td><td>The size is limited. The limit is checked before the file is read, and again afterwards.</td></tr>
+<tr><td>A tricky file name such as <code>../../x.pdf</code></td><td>Folders are removed and only letters, digits and <code>. _ -</code> are kept. The stored name starts with a UTC time stamp.</td></tr>
+<tr><td>Another website posting to your local server</td><td>The Host and Origin headers must be this server. A page from elsewhere is refused with 403.</td></tr>
+<tr><td>Someone else reading your uploads</td><td>The folder is private (mode 0700) and the files are 0600. Only <code>output/</code> is served, so uploads can never be downloaded through the server.</td></tr>
+<tr><td>Many uploads at once overloading the machine</td><td>Analyses run one at a time, each with a time limit (300 s by default).</td></tr>
+</table>
+<div class="bad"><b>There is no login.</b> The server listens on <code>127.0.0.1</code>, so only your own computer can reach it. Do not set <code>APP_HOST</code> to a public address unless you add protection in front of it.</div>
+</section>
+
+<section id="fonts">
+<h2>5. Larger fonts</h2>
+<p>All font sizes were multiplied by <b>1.25</b> and rounded to a half pixel. The change is in three places that must stay equal:
+the C++ report, the Rust report and the landing page.</p>
+
+<figure>
+<svg viewBox="0 0 980 300" role="img" aria-label="Bar chart of report font sizes before and after">
+<text x="20" y="26" font-size="15" font-weight="700">Font sizes in pixels, before (grey) and after (blue)</text>
+<g font-size="13">
+<line x1="190" y1="40" x2="190" y2="300" stroke="#8d8d8d"/>
+<text x="180" y="66" text-anchor="end">Report body</text>
+<rect x="190" y="50" width="256" height="14" fill="#c6c6c6"/><text x="452" y="62">16 (browser default)</text>
+<rect x="190" y="66" width="320" height="14" fill="#0f62fe"/><text x="516" y="78" font-weight="700">20</text>
+<text x="180" y="116" text-anchor="end">Report title (h1)</text>
+<rect x="190" y="100" width="256" height="14" fill="#c6c6c6"/><text x="452" y="112">20</text>
+<rect x="190" y="116" width="400" height="14" fill="#0f62fe"/><text x="596" y="128" font-weight="700">25</text>
+<text x="180" y="166" text-anchor="end">Document title (h2)</text>
+<rect x="190" y="150" width="288" height="14" fill="#c6c6c6"/><text x="484" y="162">18</text>
+<rect x="190" y="166" width="360" height="14" fill="#0f62fe"/><text x="556" y="178" font-weight="700">22.5</text>
+<text x="180" y="216" text-anchor="end">Page heading (h3)</text>
+<rect x="190" y="200" width="240" height="14" fill="#c6c6c6"/><text x="436" y="212">15</text>
+<rect x="190" y="216" width="304" height="14" fill="#0f62fe"/><text x="500" y="228" font-weight="700">19</text>
+<text x="180" y="266" text-anchor="end">Tables and notes</text>
+<rect x="190" y="250" width="192" height="14" fill="#c6c6c6"/><text x="388" y="262">12</text>
+<rect x="190" y="266" width="240" height="14" fill="#0f62fe"/><text x="436" y="278" font-weight="700">15</text>
+</g>
+<text x="640" y="150" font-size="14" fill="#525252">factor 1.25, rounded to 0.5 px</text>
+<text x="640" y="172" font-size="14" fill="#525252">the landing page body is now 17.5 px</text>
+</svg>
+<figcaption>Figure 4. Report font sizes before and after, read from the Git history of <code>cpp/src/html.cpp</code> (commit 115f54b and the current version). The report body had no explicit size before, so the 16 px browser default is shown. The landing page is not in this chart: see the note below.</figcaption>
+</figure>
+
+<table>
+<tr><th>Element</th><th>Report (C++ and Rust)</th><th>Landing page</th></tr>
+<tr><td>Body text</td><td>20 px (was the 16 px browser default)</td><td>17.5 px</td></tr>
+<tr><td>Page title</td><td>25 px</td><td>21 px</td></tr>
+<tr><td>Table and note text</td><td>15 px</td><td>15 px (run details, status line)</td></tr>
+<tr><td>Badges and labels</td><td>14 px</td><td>14 px</td></tr>
+</table>
+<div class="note"><b>About the landing page.</b> Its body text is now 17.5 px. That file was first committed with the 1.25 factor already applied, so the Git history has no earlier value for it. The report sizes in the table and in Figure 4 are the real before and after values from the Git history.</div>
+<p>The width of the left navigation is 420 px. A long run name could push the <i>new tab</i> link onto two lines, so that link is now
+kept on one line.</p>
+</section>
+
+<section id="sync">
+<h2>6. How the pieces stay in step</h2>
+<p>Three programs write HTML, and they must look the same and agree on the facts. Nobody has to remember this: the scripts and the tests do it.</p>
+
+<figure>
+<svg viewBox="0 0 980 360" role="img" aria-label="Which component writes which HTML and what keeps them in sync">
+<defs><marker id="a3" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#161616"/></marker></defs>
+<rect x="20" y="30" width="260" height="84" rx="6" fill="#fff" stroke="#0f62fe" stroke-width="2"/>
+<text x="150" y="60" text-anchor="middle" font-size="16" font-weight="700">C++ demo</text><text x="150" y="80" text-anchor="middle" font-size="12.5">cpp/src/html.cpp</text><text x="150" y="98" text-anchor="middle" font-size="12.5">report CSS: body 20 px</text>
+<rect x="20" y="150" width="260" height="84" rx="6" fill="#fff" stroke="#da1e28" stroke-width="2"/>
+<text x="150" y="180" text-anchor="middle" font-size="16" font-weight="700">Rust demo</text><text x="150" y="200" text-anchor="middle" font-size="12.5">rust/dpdf-core/src/html.rs</text><text x="150" y="218" text-anchor="middle" font-size="12.5">report CSS: body 20 px</text>
+<rect x="20" y="270" width="260" height="70" rx="6" fill="#fff" stroke="#8a3ffc" stroke-width="2"/>
+<text x="150" y="298" text-anchor="middle" font-size="16" font-weight="700">make_index.sh</text><text x="150" y="318" text-anchor="middle" font-size="12.5">landing page CSS: body 17.5 px</text>
+<rect x="400" y="86" width="250" height="98" rx="6" fill="#fff4d6" stroke="#b28600" stroke-width="2"/>
+<text x="525" y="114" text-anchor="middle" font-size="15" font-weight="700">Parity test</text><text x="525" y="134" text-anchor="middle" font-size="12.5">same JSON, CSV and PNG</text><text x="525" y="152" text-anchor="middle" font-size="12.5">from both programs</text><text x="525" y="170" text-anchor="middle" font-size="12.5">(HTML names the language)</text>
+<rect x="400" y="230" width="250" height="110" rx="6" fill="#fff4d6" stroke="#b28600" stroke-width="2"/>
+<text x="525" y="258" text-anchor="middle" font-size="15" font-weight="700">Shell test</text><text x="525" y="278" text-anchor="middle" font-size="12.5">test_make_index.sh</text><text x="525" y="296" text-anchor="middle" font-size="12.5">upload form, hash of the script,</text><text x="525" y="314" text-anchor="middle" font-size="12.5">form-action, empty-state pane</text>
+<rect x="740" y="130" width="220" height="110" rx="6" fill="#defbe6" stroke="#24a148" stroke-width="2"/>
+<text x="850" y="164" text-anchor="middle" font-size="15" font-weight="700">What users get</text><text x="850" y="186" text-anchor="middle" font-size="12.5">identical, larger text in</text><text x="850" y="204" text-anchor="middle" font-size="12.5">both reports and a landing</text><text x="850" y="222" text-anchor="middle" font-size="12.5">page that fits them</text>
+<path d="M280,72 L400,120" stroke="#161616" stroke-width="2" marker-end="url(#a3)"/>
+<path d="M280,192 L400,150" stroke="#161616" stroke-width="2" marker-end="url(#a3)"/>
+<path d="M280,305 L400,290" stroke="#161616" stroke-width="2" marker-end="url(#a3)"/>
+<path d="M650,135 L740,170" stroke="#161616" stroke-width="2" marker-end="url(#a3)"/>
+<path d="M650,285 L740,215" stroke="#161616" stroke-width="2" marker-end="url(#a3)"/>
+</svg>
+<figcaption>Figure 5. Three writers of HTML, and the tests that keep their output consistent.</figcaption>
+</figure>
+<ul>
+<li>The <b>report CSS</b> in <code>cpp/src/html.cpp</code> and <code>rust/dpdf-core/src/html.rs</code> was compared line by line while preparing this document: the 24 style lines are <b>identical</b>.</li>
+<li>The <b>landing page</b> is written by <code>scripts/make_index.sh</code>. The start script, the demo script and the upload both call it, so the page always lists what is in <code>output/</code>.</li>
+<li>The landing page is the only file that is rewritten. Reports and data files are never overwritten: every run has its own time stamp.</li>
+</ul>
+</section>
+
+<section id="repo">
+<h2>7. State of the Git repositories</h2>
+<p>After pushing, the editor still showed a badge of <b>30</b> on the Source Control icon, while <code>git status</code> in the project
+said <i>working tree clean</i>. Both are true: they describe different repositories.</p>
+
+<div class="kpi">
+<div><b>0</b>pending changes in the project repository</div>
+<div><b>14</b>nested third-party repositories found under <code>_source/build-native/</code></div>
+<div><b>4</b>of them have build leftovers</div>
+<div><b>30</b>changes in total = the badge</div>
+</div>
+
+<figure>
+<svg viewBox="0 0 980 470" role="img" aria-label="The project repository and the nested third-party repositories">
+<defs><marker id="a4" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#161616"/></marker></defs>
+<rect x="10" y="10" width="440" height="450" rx="8" fill="#defbe6" stroke="#24a148" stroke-width="3"/>
+<text x="230" y="40" text-anchor="middle" font-size="17" font-weight="700">Your repository</text>
+<text x="230" y="60" text-anchor="middle" font-size="13">github.com/aairom/docling-pdf-cpp &middot; branch main</text>
+<rect x="30" y="76" width="400" height="110" rx="5" fill="#fff" stroke="#24a148"/>
+<text x="46" y="100" font-size="14" font-weight="700">Tracked and pushed</text>
+<text x="46" y="120" font-size="12.5">scripts/ (viewer_server.py, make_index.sh, ...)</text>
+<text x="46" y="138" font-size="12.5">cpp/  rust/  tests/  Docs/  README.md  .env.example</text>
+<text x="46" y="156" font-size="12.5">HEAD = origin/main = 3f1ff4b (0 ahead, 0 behind)</text>
+<text x="46" y="174" font-size="12.5">git status: nothing to commit, working tree clean</text>
+<rect x="30" y="198" width="400" height="150" rx="5" fill="#fff" stroke="#8d8d8d" stroke-dasharray="6 4"/>
+<text x="46" y="222" font-size="14" font-weight="700">Ignored by .gitignore (never pushed)</text>
+<text x="46" y="242" font-size="12.5">.env  .bob/mcp.json  AGENTS.md   (secrets, local setup)</text>
+<text x="46" y="260" font-size="12.5">input/*  output/*   (your data and generated results)</text>
+<text x="46" y="278" font-size="12.5">.local/  cpp/build/  rust/target/   (build products)</text>
+<text x="46" y="296" font-size="12.5">_source/  _input/  _blog/   (rule: folders starting with _)</text>
+<text x="46" y="314" font-size="12.5">.run/  __pycache__/  .DS_Store</text>
+<rect x="30" y="360" width="400" height="84" rx="5" fill="#fff4d6" stroke="#b28600"/>
+<text x="46" y="384" font-size="14" font-weight="700">Why the push script is right</text>
+<text x="46" y="404" font-size="12.5">github-push.sh runs git add . and follows .gitignore,</text>
+<text x="46" y="422" font-size="12.5">so nothing that is ignored can be pushed by accident.</text>
+<rect x="520" y="10" width="450" height="450" rx="8" fill="#fff1f1" stroke="#da1e28" stroke-width="3"/>
+<text x="745" y="40" text-anchor="middle" font-size="17" font-weight="700">Third-party clones (not yours)</text>
+<text x="745" y="60" text-anchor="middle" font-size="13">_source/build-native/ &middot; made by CMake in build_lib.sh</text>
+<g font-size="12.5">
+<rect x="540" y="76" width="410" height="52" rx="4" fill="#fff" stroke="#da1e28"/>
+<text x="552" y="96" font-weight="700">extlib_lcms2 (Little-CMS)</text><text x="552" y="114">1 modified Makefile + 17 untracked Makefiles</text><text x="930" y="104" text-anchor="end" font-size="20" font-weight="700" fill="#da1e28">18</text>
+<rect x="540" y="136" width="410" height="52" rx="4" fill="#fff" stroke="#da1e28"/>
+<text x="552" y="156" font-weight="700">extlib_cxxopts</text><text x="552" y="174">8 untracked CMake files (cxxopts-config, CPack...)</text><text x="930" y="164" text-anchor="end" font-size="20" font-weight="700" fill="#da1e28">8</text>
+<rect x="540" y="196" width="410" height="52" rx="4" fill="#fff" stroke="#da1e28"/>
+<text x="552" y="216" font-weight="700">extlib_openjpeg</text><text x="552" y="234">3 untracked (install_manifest.txt, opj.plist, ...)</text><text x="930" y="224" text-anchor="end" font-size="20" font-weight="700" fill="#da1e28">3</text>
+<rect x="540" y="256" width="410" height="52" rx="4" fill="#fff" stroke="#da1e28"/>
+<text x="552" y="276" font-weight="700">asmjit-src</text><text x="552" y="294">1 untracked .DS_Store</text><text x="930" y="284" text-anchor="end" font-size="20" font-weight="700" fill="#da1e28">1</text>
+<rect x="540" y="320" width="410" height="84" rx="4" fill="#f4f4f4" stroke="#8d8d8d"/>
+<text x="552" y="340" font-weight="700">10 clean clones</text>
+<text x="552" y="358">qpdf, utfcpp, libjpeg-turbo, freetype, loguru,</text>
+<text x="552" y="374">blend2d, nlohmann/json, utf8proc, dlg, ftest</text>
+<text x="552" y="392" fill="#525252">remotes point to the upstream projects</text>
+</g>
+<text x="745" y="432" text-anchor="middle" font-size="14" font-weight="700" fill="#da1e28">18 + 8 + 3 + 1 = 30</text>
+<text x="745" y="450" text-anchor="middle" font-size="12.5">VS Code adds them up in the Source Control badge</text>
+</svg>
+<figcaption>Figure 6. Left: the project repository, clean and equal to GitHub. Right: the nested repositories that the editor discovers inside the ignored <code>_source/</code> folder. They have their own history and their own remotes.</figcaption>
+</figure>
+
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Is anything missing on GitHub?</td><td>No. Everything tracked is pushed. <code>HEAD</code> and <code>origin/main</code> are the same commit.</td></tr>
+<tr><td>Should the 30 changes be committed?</td><td>No. They are build files inside clones of qpdf, Little-CMS and others. Their remotes belong to other people.</td></tr>
+<tr><td>How do I clear the badge?</td><td>Set <code>"git.autoRepositoryDetection": false</code> or <code>"git.repositoryScanIgnoredFolders": ["_source", ".local"]</code> in <code>.vscode/settings.json</code> (currently <code>{}</code>), or close the nested repositories in the Source Control panel. <code>scripts/cleanup.sh</code> also removes them, with the build folder.</td></tr>
+</table>
+<div class="note"><b>One real finding.</b> The last push also uploaded a very large debug file, <code>.bob/artifacts/snap.txt</code> (a browser accessibility dump), and two error screenshots, because <code>.bob/artifacts/</code> is not ignored. They do no harm but should be removed from the repository.</div>
+</section>
+
+<section id="config">
+<h2>8. Settings</h2>
+<p>All settings come from <code>.env</code>. <code>.env.example</code> lists them, and every one has a default, so nothing is required.</p>
+<table>
+<tr><th>Variable</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><code>APP_HOST</code></td><td><code>127.0.0.1</code></td><td>Address the viewer listens on. Keep it local: there is no login.</td></tr>
+<tr><td><code>APP_PORT</code></td><td><code>8765</code></td><td>Port of the viewer. Port 5000 is refused (AirDrop on macOS).</td></tr>
+<tr><td><code>VIEWER_MAX_UPLOAD_MB</code></td><td><code>50</code></td><td>Largest PDF accepted. The page shows this value to the user.</td></tr>
+<tr><td><code>VIEWER_TIMEOUT_S</code></td><td><code>300</code></td><td>Longest time of one analysis.</td></tr>
+<tr><td><code>VIEWER_DEMO_BIN</code></td><td>automatic</td><td>The <code>dpdf-demo</code> to use. Otherwise the C++ build, then the Rust debug build.</td></tr>
+<tr><td><code>APP_START_CMD</code></td><td>the viewer server</td><td>Replaces the server. With <code>python3 -m http.server</code> the upload form cannot work.</td></tr>
+</table>
+</section>
+
+<section id="checked">
+<h2>9. What was checked</h2>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td>Full test gate <code>bash tests/run_tests.sh</code></td><td class="ok">Exit code 0. Python 24 tests, C++ 2 of 2 suites, Rust 51 + 16 + 4 tests, plus the shell tests, <code>cargo fmt</code> and <code>clippy -D warnings</code></td></tr>
+<tr><td>Real browser upload (Chrome)</td><td class="ok">Uploaded <code>2206.01062.pdf</code>. Stored at mode <code>-rw-------</code> in a <code>drwx------</code> folder. Report of 9 pages opened in the pane. The run list showed it after a reload.</td></tr>
+<tr><td>Bug found by that test</td><td>The first upload was refused with 403. Cause: <code>Referrer-Policy: no-referrer</code> made the browser send <code>Origin: null</code>, which the server rightly refuses. Fixed (<code>same-origin</code>) and covered by a test.</td></tr>
+<tr><td>Secrets scan and <code>.gitignore</code> check</td><td class="ok">Passed (run on a copy of the project's own files, without third-party folders)</td></tr>
+<tr><td>Not tested</td><td>The <i>Refresh the run list</i> link by clicking: the automation tool cannot click inside the sandboxed pane. Reloading <code>/</code> shows the same result.</td></tr>
+</table>
+</section>
+
+<section id="limits">
+<h2>10. Limits to know</h2>
+<ul>
+<li>The upload is a <b>single PDF at a time</b>, up to the size limit. Several uploads queue: one analysis runs at once.</li>
+<li>The server has <b>no login and no HTTPS</b>. It is made for one person on one computer.</li>
+<li>The run list is <b>static</b>. It needs a reload after an upload.</li>
+<li>docling-pdf has <b>no layout analysis, no table detection and no OCR</b>. The tables and the reading order in the reports are rule-based demo post-processing, labelled as such.</li>
+<li>Uploads and results are <b>kept</b>: the cleanup script does not delete <code>input/</code> or <code>output/</code>.</li>
+</ul>
+</section>
+
+</main>
+</div>
+<footer>docling-pdf demo &middot; functional description &middot; MIT license, see LICENSE &middot; technical details: <a href="Technical-Specification.html">Technical-Specification.html</a></footer>
+</body>
+</html>
