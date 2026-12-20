@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Single entry point of the test-gate skill for this project.
-#   1. shell tests of the scripts            (always)
+#   1. shell tests of the scripts and Python tests of the viewer server (always)
 #   2. C++ tests                             (always; library-linked tests only when .local/ is built)
 #   3. Rust tests                            (always; library-linked tests only when .local/ is built)
 # Exit 0 when everything that ran passed, 1 otherwise.
@@ -31,6 +31,15 @@ if [ "$LIB_READY" -eq 0 ]; then
   echo
   echo "NOTE: docling-pdf is not installed in $PREFIX (run scripts/build_lib.sh)."
   echo "      Only the library-independent tests run."
+fi
+
+# ---- 1b. Python tests of the viewer server (standard library only; .venv when python-env created one) ----
+step "Python tests (viewer server)"
+if [ -x .venv/bin/python ]; then PY=.venv/bin/python; else PY=python3; fi
+if command -v "$PY" >/dev/null 2>&1; then
+  PYTHONDONTWRITEBYTECODE=1 "$PY" -m unittest discover -s tests -p "test_*.py" || FAIL=1
+else
+  echo "python3 not found"; FAIL=1
 fi
 
 # ---- 2. C++ tests ----------------------------------------------------------

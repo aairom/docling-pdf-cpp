@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -146,3 +147,148 @@ class StorageTests(unittest.TestCase):
         self.assertNotIn("<img", page)
         self.assertIn("&lt;b&gt;t&lt;/b&gt;", page)
         self.assertIn("%22%3E%3Cscript%3E.html", page)
+
+
+class ServerTests(unittest.TestCase):
+    """A real server on a free port, with a fake analysis binary."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        (root / "scripts").mkdir()
+        (root / "scripts" / "make_index.sh").write_text(
+            '#!/bin/sh\nprintf "<html><body>index of %s</body></html>" "$1" > "$1/index.html"\n')
+        fake = root / "fake-demo"
+        fake.write_text(FAKE_DEMO)
+        fake.chmod(0o755)
+        cls.cfg = vs.Config(root=root, host="127.0.0.1", max_bytes=200_000, timeout_s=2, demo_bin=fake)
+        cls.cfg.output.mkdir()
+        (cls.cfg.output / "index.html").write_text("<html><body>landing page</body></html>")
+        (cls.cfg.output / "20260101_000000_report.html").write_text("<html>report</html>")
+        (cls.cfg.output / ".secret").write_text("hidden")
+        (cls.cfg.output / "sub").mkdir()
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), vs.make_handler(cls.cfg))
+        cls.cfg.port = cls.server.server_address[1]
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.tmp.cleanup()
+
+    def request(self, method: str, path: str, body: bytes | None = None, headers: dict[str, str] | None = None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.cfg.port, timeout=20)
+        hdrs = {"Host": f"127.0.0.1:{self.cfg.port}"}
+        hdrs.update(headers or {})
+        conn.request(method, path, body=body, headers=hdrs)
+        response = conn.getresponse()
+        data = response.read()
+        conn.close()
+        return response.status, data, response
+
+    def upload(self, filename: str | None, data: bytes, **extra: str):
+        body, ctype = multipart(filename, data)
+        return self.request("POST", "/upload", body, {"Content-Type": ctype, **extra})
+
+    # -- GET --
+    def test_root_serves_the_landing_page_not_a_listing(self) -> None:
+        status, body, response = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertTrue(b"landing page" in body or b"index of" in body, body)  # an upload may have rebuilt it
+        self.assertNotIn(b"Directory listing", body)
+        self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+
+    def test_files_of_output_are_served(self) -> None:
+        status, body, _ = self.request("GET", "/20260101_000000_report.html")
+        self.assertEqual((status, body), (200, b"<html>report</html>"))
+
+    def test_directories_dot_files_and_traversal_are_refused(self) -> None:
+        for path in ("/sub/", "/sub", "/.secret", "/%2e%2e/scripts/make_index.sh", "/../scripts/viewer_server.py",
+                     "/missing.html"):
+            with self.subTest(path=path):
+                status, body, _ = self.request("GET", path)
+                self.assertEqual(status, 404)
+                self.assertNotIn(b"hidden", body)
+                self.assertNotIn(b"make_index", body)
+
+    def test_a_foreign_host_header_is_refused(self) -> None:
+        status, _, _ = self.request("GET", "/", headers={"Host": "evil.example:80"})
+        self.assertEqual(status, 403)
+
+    # -- POST --
+    def test_a_pdf_is_stored_processed_and_reported(self) -> None:
+        status, body, _ = self.upload("My Doc.pdf", PDF)
+        self.assertEqual(status, 200, body)
+        self.assertIn(b"Upload processed", body)
+        self.assertIn(b"Open the new report", body)
+        stored = list(self.cfg.uploads.glob("*_My_Doc.pdf"))
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0].read_bytes(), PDF)
+        reports = sorted(self.cfg.output.glob("*_report.html"))
+        self.assertGreaterEqual(len(reports), 2)
+        self.assertIn(b"index of", (self.cfg.output / "index.html").read_bytes())  # the list was rebuilt
+
+    def test_wrong_type_by_name_or_by_content_is_refused_and_not_stored(self) -> None:
+        before = set(self.cfg.uploads.glob("*")) if self.cfg.uploads.exists() else set()
+        for name, data in (("virus.exe", PDF), ("fake.pdf", b"<html>not a pdf</html>"), ("empty.pdf", b"")):
+            with self.subTest(name=name):
+                status, body, _ = self.upload(name, data)
+                self.assertIn(status, (400, 415))
+                self.assertIn(b"Upload refused", body)
+        after = set(self.cfg.uploads.glob("*")) if self.cfg.uploads.exists() else set()
+        self.assertEqual(before, after)
+
+    def test_a_file_over_the_limit_is_refused(self) -> None:
+        status, body, _ = self.upload("big.pdf", PDF + b"0" * 300_000)
+        self.assertEqual(status, 413)
+        self.assertIn(b"larger than the limit", body)
+
+    def test_a_missing_content_length_is_refused(self) -> None:
+        conn = http.client.HTTPConnection("127.0.0.1", self.cfg.port, timeout=10)
+        conn.putrequest("POST", "/upload", skip_host=True)
+        conn.putheader("Host", f"127.0.0.1:{self.cfg.port}")
+        conn.putheader("Content-Type", f"multipart/form-data; boundary={BOUNDARY}")
+        conn.endheaders()
+        self.assertEqual(conn.getresponse().status, 411)
+        conn.close()
+
+    def test_a_cross_site_post_is_refused_and_not_stored(self) -> None:
+        before = len(list(self.cfg.uploads.glob("*"))) if self.cfg.uploads.exists() else 0
+        status, _, _ = self.upload("a.pdf", PDF, Origin="http://evil.example")
+        self.assertEqual(status, 403)
+        status, _, _ = self.upload("a.pdf", PDF, Host="evil.example:80")
+        self.assertEqual(status, 403)
+        after = len(list(self.cfg.uploads.glob("*"))) if self.cfg.uploads.exists() else 0
+        self.assertEqual(before, after)
+
+    def test_other_post_addresses_are_not_found(self) -> None:
+        status, _, _ = self.request("POST", "/elsewhere", b"x", {"Content-Length": "1"})
+        self.assertEqual(status, 404)
+
+    def test_analysis_failures_are_reported_to_the_user(self) -> None:
+        cases = {"password.pdf": b"The PDF is password protected", "broken.pdf": b"could not be processed",
+                 "slow.pdf": b"took too long"}
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                status, body, _ = self.upload(name, PDF)
+                self.assertEqual(status, 422)
+                self.assertIn(expected, body)
+
+    def test_a_missing_binary_still_stores_the_file(self) -> None:
+        saved = self.cfg.demo_bin
+        self.cfg.demo_bin = self.cfg.root / "does-not-exist"
+        try:
+            with unittest.mock.patch.object(vs.Config, "find_demo", return_value=None):
+                status, body, _ = self.upload("kept.pdf", PDF)
+        finally:
+            self.cfg.demo_bin = saved
+        self.assertEqual(status, 422)
+        self.assertIn(b"No dpdf-demo binary", body)
+        self.assertEqual(len(list(self.cfg.uploads.glob("*_kept.pdf"))), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
