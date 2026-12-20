@@ -83,7 +83,7 @@ Full steps, the commands and the output files are in [Docs/Quickstart.md](Docs/Q
 | `rust/` | Cargo workspace: `dpdf-core` (library-independent code) and `dpdf-demo` (docling-pdf and the CLI) |
 | `scripts/` | `build_lib.sh`, `run_demos.sh`, `make_index.sh`, `viewer_server.py`, `start.sh`, `stop.sh`, `cleanup.sh` |
 | `tests/` | `run_tests.sh` (the single test entry point), the shell tests and the Python tests of the viewer server |
-| `Docs/` | [Quickstart](Docs/Quickstart.md), [Architecture](Docs/Architecture.md), [JsonSchema](Docs/JsonSchema.md), [PostProcessing](Docs/PostProcessing.md) |
+| `Docs/` | [Quickstart](Docs/Quickstart.md), [Architecture](Docs/Architecture.md), [JsonSchema](Docs/JsonSchema.md), [PostProcessing](Docs/PostProcessing.md), [Functional description](Docs/Functional-Description.html) and [Technical specification](Docs/Technical-Specification.html) of the upload feature and the font scaling (open in a browser) |
 | `input/`, `output/` | PDFs to read (uploads go to `input/uploads/`), and the timestamped results (their content is not committed) |
 
 ## Configuration
