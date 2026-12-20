@@ -139,7 +139,7 @@ nav h2{margin:0 0 6px;font-size:16px;text-transform:uppercase;letter-spacing:.04
 .run a{color:#0f62fe;text-decoration:none;word-break:break-all}
 .run a:hover{text-decoration:underline}
 .who{font-size:14px;background:#e0e0e0;border-radius:8px;padding:1px 7px;color:#393939}
-.tab{font-size:15px;margin-left:4px}
+.tab{font-size:15px;margin-left:4px;white-space:nowrap}
 details{margin-top:5px}
 summary{cursor:pointer;font-size:15px;color:#525252}
 details ul{margin:4px 0 0 4px;max-height:200px;overflow:auto;font-size:15px}
