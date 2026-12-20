@@ -30,13 +30,16 @@ echo "$OUT" | grep -q -- '--bogus'; check "unknown option is named" $?
 "$SCRIPT" a b >/dev/null 2>&1; RC=$?
 [ "$RC" -eq 2 ]; check "two folders exit 2" $?
 
-# empty folder: a page with a hint and no viewer pane
+# empty folder: a page with a hint, and a placeholder pane that is the target of the upload form
 E="$SCRATCH/empty"
 "$SCRIPT" "$E" >/dev/null 2>&1; RC=$?
 check "empty folder exits 0 and creates the folder" "$RC"
 [ -f "$E/index.html" ]; check "empty folder gets an index.html" $?
 has "$E/index.html" "No report yet"; check "empty page explains how to create a report" $?
-lacks "$E/index.html" "<iframe"; check "empty page has no viewer pane" $?
+has "$E/index.html" '<iframe name="viewer"'; check "empty page has a viewer pane for the upload result" $?
+has "$E/index.html" 'srcdoc='; check "the empty viewer pane is a placeholder, not a report" $?
+lacks "$E/index.html" ' src="'; check "the empty viewer pane loads nothing" $?
+has "$E/index.html" 'action="/upload"'; check "empty page has the upload form" $?
 
 # two runs: newest first, the newest one is shown, files of the run are listed
 R="$SCRATCH/runs"
@@ -62,8 +65,28 @@ lacks "$I" 'href="index.html"'; check "index.html does not list itself" $?
 
 # the page is static and says so
 has "$I" "default-src 'none'"; check "a Content-Security-Policy blocks everything but inline style and data images" $?
-lacks "$I" "<script"; check "the page has no script" $?
 has "$I" 'sandbox'; check "the viewer pane is sandboxed" $?
+has "$I" "form-action 'self'"; check "the form can only post to this server" $?
+has "$I" 'method="post" enctype="multipart/form-data" target="viewer"'; check "the upload form posts multipart to the viewer pane" $?
+has "$I" 'accept=".pdf,application/pdf"'; check "the file chooser offers PDFs only" $?
+has "$I" 'required'; check "the file is required" $?
+lacks "$I" 'onclick='; check "no inline event handlers" $?
+lacks "$I" 'src="http'; check "nothing is loaded from another site" $?
+# the single inline script is allowed by its own hash only (when openssl exists); the form works without it
+if command -v openssl >/dev/null 2>&1; then
+  has "$I" "script-src 'sha256-"; check "the inline script is allowed by hash" $?
+  NSCRIPT="$(grep -o '<script' "$I" | wc -l | tr -d ' ')"
+  [ "$NSCRIPT" -eq 1 ]; check "the page has exactly one script" $?
+  # the hash in the policy must be the SHA-256 of the exact script text
+  WANT="$(sed -n "s/.*script-src 'sha256-\([^']*\)'.*/\1/p" "$I" | head -1)"
+  GOT="$(python3 -c 'import sys,re,hashlib,base64
+t=open(sys.argv[1],encoding="utf-8").read()
+m=re.search(r"<script>(.*?)</script>",t,re.S)
+print(base64.b64encode(hashlib.sha256(m.group(1).encode()).digest()).decode() if m else "")' "$I")"
+  [ -n "$WANT" ] && [ "$WANT" = "$GOT" ]; check "the policy hash matches the inline script" $?
+else
+  lacks "$I" "<script"; check "without openssl the page has no script" $?
+fi
 
 # a second call rebuilds the page and keeps the reports
 "$SCRIPT" "$R" >/dev/null 2>&1; RC=$?

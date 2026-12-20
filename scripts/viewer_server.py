@@ -238,13 +238,17 @@ def make_handler(cfg: Config) -> type[SimpleHTTPRequestHandler]:
             super().__init__(*args, directory=str(cfg.output), **kwargs)  # type: ignore[arg-type]
 
         # -- helpers --
+        def end_headers(self) -> None:
+            """Every response, static files included, gets the same hardening headers."""
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
         def _send(self, status: int, body: bytes, content_type: str = "text/html; charset=utf-8") -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 
