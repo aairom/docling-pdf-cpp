@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>docling-pdf-cpp • PDF Digestion Pipeline Visualization</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-blue: #38bdf8;
+      --accent-cyan: #2dd4bf;
+      --accent-amber: #fbbf24;
+      --accent-purple: #c084fc;
+      --accent-rose: #fb7185;
+      --accent-green: #4ade80;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      line-height: 1.6;
+      padding: 2rem 1rem;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .container {
+      max-width: 1140px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent-blue);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 0.75rem;
+    }
+
+    h1 {
+      font-size: 2.25rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      margin-bottom: 0.5rem;
+      background: linear-gradient(135deg, #f8fafc 0%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    p.subtitle {
+      color: var(--text-muted);
+      font-size: 1.1rem;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    .media-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+      margin-bottom: 2.5rem;
+    }
+
+    .media-card-header {
+      background: #18212f;
+      padding: 0.75rem 1.25rem;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .dot-red { background: #ef4444; }
+    .dot-yellow { background: #f59e0b; }
+    .dot-green { background: #10b981; }
+
+    .gif-container {
+      width: 100%;
+      background: #0b1120;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 0.5rem;
+    }
+
+    .gif-container img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+    }
+
+    .stages-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .stage-item {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      position: relative;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .stage-item:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-blue);
+    }
+
+    .stage-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .stage-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.875rem;
+    }
+
+    .s1 .stage-num { background: rgba(56, 189, 248, 0.2); color: var(--accent-blue); }
+    .s2 .stage-num { background: rgba(45, 212, 191, 0.2); color: var(--accent-cyan); }
+    .s3 .stage-num { background: rgba(251, 191, 36, 0.2); color: var(--accent-amber); }
+    .s4 .stage-num { background: rgba(192, 132, 252, 0.2); color: var(--accent-purple); }
+    .s5 .stage-num { background: rgba(251, 113, 133, 0.2); color: var(--accent-rose); }
+    .s6 .stage-num { background: rgba(74, 222, 128, 0.2); color: var(--accent-green); }
+
+    .stage-title {
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--text-main);
+    }
+
+    .stage-desc {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .stage-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .tag {
+      background: #0f172a;
+      border: 1px solid #334155;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #cbd5e1;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.875rem;
+      border-top: 1px solid var(--card-border);
+      padding-top: 1.5rem;
+      width: 100%;
+    }
+
+    footer a {
+      color: var(--accent-blue);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <header>
+      <div class="badge">docling-pdf-cpp Engine</div>
+      <h1>PDF Digestion Pipeline</h1>
+      <p class="subtitle">Step-by-step architectural breakdown of native C++20 and Rust PDF parsing, vector shape analysis, ruled table detection, reading-order block grouping, and high-fidelity rendering.</p>
+    </header>
+
+    <div class="media-card">
+      <div class="media-card-header">
+        <div class="dots">
+          <span class="dot dot-red"></span>
+          <span class="dot dot-yellow"></span>
+          <span class="dot dot-green"></span>
+        </div>
+        <div>docling-pdf-pipeline.gif • 1100×650 (36 Frames, Loop)</div>
+        <div>C++20 & Rust Parity</div>
+      </div>
+      <div class="gif-container">
+        <img src="Docs/docling-pdf-pipeline.gif" alt="Animated GIF of docling-pdf-cpp digestion pipeline" />
+      </div>
+    </div>
+
+    <div class="stages-grid">
+      <div class="stage-item s1">
+        <div class="stage-header">
+          <div class="stage-num">1</div>
+          <div class="stage-title">Ingestion & Validation</div>
+        </div>
+        <div class="stage-desc">Native stream loading, <code>%PDF-</code> header check, xref table parsing, catalog dictionary mapping, and multi-thread initialization.</div>
+        <div class="stage-tags">
+          <span class="tag">open_pdf()</span>
+          <span class="tag">magic_header</span>
+          <span class="tag">xref</span>
+          <span class="tag">page_count()</span>
+        </div>
+      </div>
+
+      <div class="stage-item s2">
+        <div class="stage-header">
+          <div class="stage-num">2</div>
+          <div class="stage-title">Native Element Extraction</div>
+        </div>
+        <div class="stage-desc">Low-level extraction via docling-pdf: word & line cells with bounding boxes, stroked vector lines, and embedded image streams.</div>
+        <div class="stage-tags">
+          <span class="tag">page.words()</span>
+          <span class="tag">page.lines()</span>
+          <span class="tag">shape_lines(0.5)</span>
+          <span class="tag">page.images()</span>
+        </div>
+      </div>
+
+      <div class="stage-item s3">
+        <div class="stage-header">
+          <div class="stage-num">3</div>
+          <div class="stage-title">Ruled Table Detection</div>
+        </div>
+        <div class="stage-desc">Post-processing rule engine: Union-Find connectivity for touching lines (1.5 pt tolerance), row/column edge clustering (&ge; 2&times;2 grid), and word assignment.</div>
+        <div class="stage-tags">
+          <span class="tag">detect_tables()</span>
+          <span class="tag">UnionFind</span>
+          <span class="tag">edge_clustering</span>
+          <span class="tag">cell_mapping</span>
+        </div>
+      </div>
+
+      <div class="stage-item s4">
+        <div class="stage-header">
+          <div class="stage-num">4</div>
+          <div class="stage-title">Reading-Order Blocks</div>
+        </div>
+        <div class="stage-desc">Spatial line aggregation: vertical sorting, line height gap window (-0.5&times;h to +0.75&times;h), 2 pt row clustering, and column ordering.</div>
+        <div class="stage-tags">
+          <span class="tag">group_blocks()</span>
+          <span class="tag">spatial_sort</span>
+          <span class="tag">row_banding</span>
+          <span class="tag">reading_order</span>
+        </div>
+      </div>
+
+      <div class="stage-item s5">
+        <div class="stage-header">
+          <div class="stage-num">5</div>
+          <div class="stage-title">High-Fidelity Rendering</div>
+        </div>
+        <div class="stage-desc">Native rasterization of page viewports to raw RGB pixel buffers and dependency-free C++/Rust Deflate PNG encoding.</div>
+        <div class="stage-tags">
+          <span class="tag">render_page()</span>
+          <span class="tag">encode_png()</span>
+          <span class="tag">base64_data</span>
+          <span class="tag">150/300_DPI</span>
+        </div>
+      </div>
+
+      <div class="stage-item s6">
+        <div class="stage-header">
+          <div class="stage-num">6</div>
+          <div class="stage-title">Serialization & Reports</div>
+        </div>
+        <div class="stage-desc">Multi-target export: structured JSON output (schema v1.0), CSV summaries, and standalone HTML reports with interactive SVG overlays.</div>
+        <div class="stage-tags">
+          <span class="tag">export_json()</span>
+          <span class="tag">export_csv()</span>
+          <span class="tag">html_report</span>
+          <span class="tag">parity_test</span>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <p>Part of the <a href="README.md">docling-pdf-cpp</a> project • Built with native C++20 and Rust implementations</p>
+    </footer>
+  </div>
+
+</body>
+</html>

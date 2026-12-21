@@ -29,6 +29,23 @@ input, and its report opens in the pane. The server is `scripts/viewer_server.py
 listens on `127.0.0.1` by default and has no login, so keep it on a local address. See the viewer section of
 [Docs/Quickstart.md](Docs/Quickstart.md).
 
+## PDF Digestion Pipeline
+
+The animated diagram below illustrates the end-to-end PDF digestion process implemented in `docling-pdf-cpp` across its native C++20 and Rust engines:
+
+![docling-pdf PDF Digestion Pipeline](Docs/docling-pdf-pipeline.gif)
+
+You can also open the standalone [Pipeline Viewer HTML](pipeline_viewer.html) directly in any web browser for an interactive display with step breakdowns.
+
+### Processing Stages:
+
+1. **PDF Ingestion & Validation**: Raw binary stream loading, header/xref verification, security checks, and multi-page indexing.
+2. **Native Element Extraction (`docling-pdf`)**: Low-level discovery of word & line cells with bounding boxes, shape vector lines (`shape_lines`), and raster image streams.
+3. **Ruled Table Detection (Post-Processing)**: Union-Find connectivity clustering of vector lines touching within tolerance (1.5 pt), row/column edge detection ($\ge 2 \times 2$), and word cell allocation.
+4. **Reading-Order Block Grouping**: Top-to-bottom line sorting, vertical gap overlap heuristics ($-0.5 \times h$ to $+0.75 \times h$), 2 pt row clustering, and multi-column left-to-right sorting.
+5. **High-Fidelity Rendering & PNG Encoding**: Viewport rasterization at configured DPI with pure C++/Rust dependency-free Deflate PNG encoder.
+6. **Multi-Format Serialization**: Exporting structured JSON (schema v1.0), CSV summaries, and standalone HTML reports with inline base64 PNG and interactive SVG toggle overlays.
+
 ## Architecture
 
 ```mermaid
